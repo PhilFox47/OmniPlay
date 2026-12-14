@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Improve Artemis shader portability on mobile GPUs by replacing float array constructors with explicit high-precision declarations and element assignments. Verify blur shader variants and uniform bindings in Chromium.
+
 - Initialize the exact experimental Artemis revision inside its PCM AudioWorklet and scale the game canvas to the available viewport without stretching. Cover the real rolling audio voice and canvas layout in Chromium.
 
 - Propagate the verified experimental Artemis revision profile into worker realms and test the actual glyph painter. Show a redacted diagnostic stack when a trial fails.

@@ -86,6 +86,35 @@ try {
   assert.equal(glyphs.known.advance,1)
   assert.equal(glyphs.known.width,1)
   assert.match(glyphs.unknown,/Unsupported Artemis executable/)
+  // Compile the actual blur shaders, including all captured/unbound variants.
+  // Desktop Chromium cannot emulate a physical mobile GPU's compiler, so also
+  // assert that the problematic array constructor is absent from emitted GLSL.
+  const shaders = await frame.locator('body').evaluate(async (_, hash) => {
+    const {WebGLDrawTarget} = await import(new URL('./dist/graphics/webgl-draw.js',location.href).href)
+    const {ArtemisDrawShaderResource,createArtemisDrawShaderPreset} = await import(new URL('./dist/engines/artemis/draw-shader.js',location.href).href)
+    const {enableOmniPlay3067Trial} = await import(new URL('./dist/engines/artemis/revision.js',location.href).href)
+    enableOmniPlay3067Trial(true)
+    const canvas = document.createElement('canvas')
+    const target = new WebGLDrawTarget(canvas,64,64,{direct:true})
+    let compiled=0
+    try {
+      for (const kind of ['blur_h','blur_v']) {
+        const preset=createArtemisDrawShaderPreset(hash,kind)
+        if (!preset.fragment.includes('highp float uWeights[8];') || /float\s*\[\s*8\s*\]\s*\(/.test(preset.fragment)) throw Error('Unsafe shader array initialization')
+        for(let i=0;i<8;i++) {
+          const expected='uWeights['+i+']=parameters['+Math.floor(i/4)+'].'+'xyzw'[i%4]+';'
+          if(!preset.fragment.includes(expected)) throw Error('Incorrect blur weight binding: '+expected)
+        }
+        const shader=new ArtemisDrawShaderResource(hash,kind,(fragment,count)=>{
+          target.prepareTriangleShader(fragment,count)
+          compiled++
+        })
+        shader.dispose()
+      }
+      return compiled
+    } finally {target.sharedContext().getExtension('WEBGL_lose_context')?.loseContext();enableOmniPlay3067Trial(false)}
+  },trial3067Hash)
+  assert.equal(shaders,8)
   // Exercise the real AudioWorklet, in its own realm. A worker-only test
   // cannot detect a missing revision profile in the audio rendering thread.
   const audio = await frame.locator('body').evaluate(async (_, hash) => {

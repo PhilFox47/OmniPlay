@@ -28,4 +28,15 @@ if (!worklet.includes(workletMarker)) {
   const patched = "import {enableOmniPlay3067Trial} from './revision.js';\n" + worklet.replace(workletAnchor, '    super(options);\n    ' + workletMarker + '\n    if (options.processorOptions.hash === ' + JSON.stringify(trial3067Hash) + ') enableOmniPlay3067Trial(true);\n    this.processor = new ArtemisRollingAudioProcessor(')
   await writeFile(workletPath, patched)
 }
+// Mobile GLSL compilers can reject array constructors such as float[8](...)
+// despite the surrounding default precision. Declare explicit highp storage
+// and initialize every element from exactly the same uniform component.
+const drawPath = new URL('../src/engines/artemis/draw-shader.ts', import.meta.url)
+const draw = await readFile(drawPath, 'utf8')
+const drawAnchor = "        ? `float ${field.glsl}=${values[0]};`\n        : `float ${field.glsl}[${field.size}]=float[${field.size}](${values.join(',')});`;"
+const drawReplacement = "        ? `highp float ${field.glsl}=${values[0]};`\n        : `highp float ${field.glsl}[${field.size}];\\n${values.map((v, i) => `${field.glsl}[${i}]=${v};`).join('\\n')}`;"
+if (!draw.includes(drawReplacement)) {
+  if (!draw.includes(drawAnchor)) throw Error('Reference shader generator has changed')
+  await writeFile(drawPath, draw.replace(drawAnchor, drawReplacement))
+}
 console.log('Prepared opt-in Rev.3067 candidate (lab only)')
