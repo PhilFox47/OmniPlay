@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Add an isolated, source-built Artemis runtime laboratory and range-backed archive adapter for development; production game installation remains disabled.
+
 - Recognize native Artemis PF8 installations during archive inspection and show the embedded revision when available. Installation remains disabled pending a validated browser runtime.
 
 - Show the independent OmniPlay version and exact build revision in the footer, sign-in screen and About. Development images automatically receive a unique build number.

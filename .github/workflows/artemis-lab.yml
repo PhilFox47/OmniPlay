@@ -1,0 +1,43 @@
+name: Artemis runtime laboratory
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'experiments/artemis/**'
+      - '.github/workflows/artemis-lab.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'PhilFox47/OmniPlay' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: SirOlaf/vn-web-engine
+          ref: ded893567114df9af37e26a7c4ef00bfba1b8ef0
+          path: artemis-reference
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Build pinned reference runtime
+        working-directory: artemis-reference
+        run: |
+          npm ci
+          npm run build:runtime
+      - name: Verify OmniPlay's adapter against the actual reference runtime
+        run: |
+          cp -r experiments/artemis artemis-reference/omniplay-lab
+          cd artemis-reference
+          node --test tests/artemis-formats.test.mjs tests/artemis-execution.test.mjs omniplay-lab/mount.test.mjs
+      - name: Bundle isolated browser laboratory
+        working-directory: artemis-reference
+        run: |
+          npx vite build --config omniplay-lab/vite.config.mjs
+          test -f omniplay-lab-site/omniplay-lab/index.html

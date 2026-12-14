@@ -38,3 +38,7 @@ These are technical references, not dependencies automatically fetched at runtim
 - Next runtime milestone: select a licensed, pinned runtime, validate it on a supported test installation, then wire its byte source and native save storage to OmniPlay's sandbox and existing user-scoped synchronization. Validate Rev.3067 independently before offering it as playable.
 
 No verified game support is implied by detection.
+
+## Isolated runtime laboratory (0.2.1)
+
+See [the experiment](../experiments/artemis/README.md). A separate CI job builds the pinned reference and our browser host, exercising the real PF8 reader over HTTP ranges and refusing unknown executable profiles. The lab is not included in the production image; no changes to library storage or authorization. Revision 3067 still requires its own verified implementation profile.
