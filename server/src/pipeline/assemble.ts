@@ -26,6 +26,8 @@ export interface AssembleOptions {
   placeholders: Map<string, Placeholder>
   /** Files (relative to game/) supplied separately; they go into game.zip and never stream. */
   extra?: Map<string, Buffer>
+  /** Validated game-owned resources relative to the project root, not game/. */
+  rootFiles?: Map<string, Buffer>
   ctx: JobContext
 }
 
@@ -62,7 +64,11 @@ export async function assemble(o: AssembleOptions): Promise<AssembleResult> {
   const written = pipeline(zip.outputStream, createWriteStream(zipPath))
 
   // 1. Ren'Py's Python package (renpy/**, main.py), shared by all games of an engine.
-  await copyZipEntries(o.renpyZip, zip)
+  const engineNames = await copyZipEntries(o.renpyZip, zip)
+  for (const [name, data] of o.rootFiles ?? []) {
+    if (!/^characters\/[a-zA-Z0-9_-]+\.chr$/.test(name) || engineNames.has(name)) throw new Error('Invalid character resource path')
+    zip.addBuffer(data, name)
+  }
 
   // 2. Folders of streamed files. The engine writes downloads into them and
   //    does not create missing ones, so they must exist after unpacking.

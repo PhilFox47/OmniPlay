@@ -8,7 +8,7 @@ import type { ContentMode } from '../content/mode.js'
 import type { BuildSettings, RecipeMatch } from '../shared/recipe.js'
 import type { Config } from '../config.js'
 import { parseJson, type BuildOptions, type Db, type GameRow, type GameSource } from '../db.js'
-import { ENGINE_FILES, type EngineStore } from '../engines.js'
+import { type EngineStore } from '../engines.js'
 import type { JobContext, JobManager } from '../jobs/manager.js'
 import type { Overlays } from '../games/mods.js'
 import { dirSize, exists } from '../util/fsx.js'
@@ -155,10 +155,16 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
     const python = pythonOf(src.entries.map((e) => e.path), layout.root)
     const gameRenpy = await renpyVersionOf((p) => src!.entries.find((e) => e.path === layout.root + p), python)
     const previousEngine = (p.game ? db.getGame(p.game) : match ? db.gameByRecipe(match.recipe.id) : null)?.engine
-    const engine = await engines.pick(p.engine ?? (previousEngine || settings.engine), gameRenpy ?? match?.release?.madeWith, python)
+    const madeWith = gameRenpy ?? match?.release?.madeWith
+    const sourceMajor = Number((madeWith ?? '').split('.')[0]) || undefined
+    const generation = python === 2 || (sourceMajor !== undefined && sourceMajor <= 7 && python !== 3) ? 7
+      : python === 3 || sourceMajor !== undefined ? 8 : undefined
+    const recipeEngine = settings.engine
+    const compatibleRecipe = recipeEngine && (!generation || recipeEngine.startsWith('7.') === (generation === 7)) ? recipeEngine : undefined
+    const engine = await engines.pick(p.engine ?? (previousEngine || compatibleRecipe), madeWith, python)
     const legacy = engine.startsWith('7.')
-    if (legacy) ctx.log('Experimental native Python 2.7 browser runtime. Ren’Py 6 games run through Ren’Py 7 compatibility; some older scripts and platform-specific libraries may still fail.')
-    ctx.log(`Game made with Ren'Py ${gameRenpy ?? 'unknown'}; building with engine ${engine}`)
+    if (legacy) ctx.log('Experimental native Python 2.7 browser runtime. Ren’Py 6 games run through Ren’Py 7 compatibility. Some older scripts and platform-specific libraries may still fail.')
+    ctx.log(`Game made with Ren'Py ${madeWith ?? 'unknown'}, Python ${python ?? 'unknown'}. Building with engine ${engine}`)
     if (!legacy && gameRenpy && Number(gameRenpy.split('.')[0]) < Number(engine.split('.')[0])) {
       ctx.log(`Made with an older Ren'Py: most such games work on the newer engine, but Python 2 code in the game can fail while playing. Report problems to the catalog.`)
     }
@@ -228,9 +234,23 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
 
     // 7. game.zip.
     ctx.progress('Packing game.zip', 0)
+    const rootFiles = new Map<string, Buffer>()
+    let rootBytes = 0
+    for (const e of src.entries) {
+      if (!e.path.startsWith(layout.root)) continue
+      const rel = e.path.slice(layout.root.length)
+      // Preserve game-owned character resources, never arbitrary PC executables or engine files.
+      if (!/^characters\/[a-zA-Z0-9_-]+\.chr$/.test(rel) || rootFiles.has(rel)) continue
+      if (e.size > 8 << 20 || rootBytes + e.size > 32 << 20) throw new Error('Character resources exceed the supported size')
+      const data = await readAll(await e.open(), 8 << 20)
+      rootBytes += data.length
+      rootFiles.set(rel, data)
+    }
+    if (rootFiles.size) ctx.log(`Preserving ${rootFiles.size} character resources in the game root`)
     const asm = await assemble({
       dir: staging,
-      renpyZip: join(engineDir, ENGINE_FILES.zip),
+      renpyZip: await engines.projectZip(engine, engineDir),
+      rootFiles,
       zipPack: { path: join(work, 'zip.pack'), index: zipPack.index },
       assets: assets.index,
       rules,

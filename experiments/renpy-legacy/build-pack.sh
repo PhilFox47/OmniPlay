@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the shared Python 2 browser package from the unmodified official SDK.
+# Build the shared Python 2 browser package from the official SDK and CPython compatibility files.
 # Only the trusted bundled sample is run; uploaded games are never run on the server.
 set -euo pipefail
 version=7.8.7
@@ -34,8 +34,9 @@ for file in index.html index.js index.wasm pythonhome-data.js pythonhome.data py
   cp "$work/build/$file" "$out/$file"
 done
 cp "$sdkdir/LICENSE.txt" "$out/LICENSE.txt"
-printf '%s\n' 'Unmodified Ren’Py 7.8.7 web binaries and official SDK Python files.' 'Official source: https://www.renpy.org/release/7.8.7' 'Source and dependency licenses: https://www.renpy.org/doc/html/license.html' 'Web port source: https://github.com/renpy/renpyweb' > "$out/NOTICE.txt"
-python3 - "$work/build/game.zip" "$out" <<'PY'
+cp /tmp/legacy-cpython/LICENSE "$out/CPYTHON-LICENSE.txt"
+printf '%s\n' 'Unmodified Ren’Py 7.8.7 web binaries and official SDK Python files, plus CPython 2.7.18 sets.py (https://github.com/python/cpython/tree/v2.7.18).' 'Official source: https://www.renpy.org/release/7.8.7' 'Source and dependency licenses: https://www.renpy.org/doc/html/license.html' 'Web port source: https://github.com/renpy/renpyweb' > "$out/NOTICE.txt"
+python3 - "$work/build/game.zip" "$out" "$sdkdir" <<'PY'
 import hashlib, json, pathlib, sys, zipfile
 source, out = sys.argv[1], pathlib.Path(sys.argv[2])
 with zipfile.ZipFile(source) as src, zipfile.ZipFile(out / 'renpy.zip', 'w', zipfile.ZIP_DEFLATED) as dst:
@@ -43,6 +44,16 @@ with zipfile.ZipFile(source) as src, zipfile.ZipFile(out / 'renpy.zip', 'w', zip
     assert 'main.py' in names and len(names) >= 100, 'Incomplete official RenPy package'
     for name in names:
         dst.writestr(name, src.read(name))
+    # Ren'Py adds its project root to sys.path before loading game scripts.
+    dst.write('/tmp/legacy-cpython/sets.py', 'sets.py')
+    # Older games still refer to classic common UI assets. Preserve those
+    # omitted from the sample web build if the SDK provides them.
+    sdk = pathlib.Path(sys.argv[3])
+    for asset in (sdk / 'renpy' / 'common' / '_roundrect').rglob('*'):
+        if asset.is_file():
+            name = asset.relative_to(sdk).as_posix()
+            if name not in names:
+                dst.write(asset, name)
 files = {}
 for path in sorted(out.iterdir()):
     body = path.read_bytes()

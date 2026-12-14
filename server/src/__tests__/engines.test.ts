@@ -44,7 +44,7 @@ it('builds a game made with an older Ren’Py on the newest stable engine, not o
   const engines = store(index)
   expect(await engines.pick(undefined, '8.3.4.24120703')).toBe('8.5.3')
   expect(await engines.pick(undefined, '8.5.3.26051501')).toBe('8.5.3')
-  expect(await engines.pick(undefined, '7.4.11.2')).toBe('8.5.3')
+  await expect(engines.pick(undefined, '7.4.11.2')).rejects.toThrow("No Ren'Py 7 engine")
   expect(await engines.pick(undefined, undefined)).toBe('8.5.3')
 })
 
@@ -86,4 +86,6 @@ it('chooses the native Python 2 engine for Ren’Py 6/7 and Python 2 distributio
   expect(await engines.pick(undefined, undefined, 2)).toBe('7.8.7')
   expect(await engines.pick(undefined, '8.3.4')).toBe('8.5.3')
   expect(await engines.pick('8.5.3', '7.4.11')).toBe('8.5.3')
+  expect(await store([...index, legacyEntry], '8.5.3').pick(undefined, '7.3.5.606')).toBe('7.8.7')
+  expect(await store([...index, legacyEntry], '7.8.7').pick(undefined, '8.3.4')).toBe('8.5.3')
 })

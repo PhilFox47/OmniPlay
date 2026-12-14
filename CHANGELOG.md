@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Prefer the detected Python generation on new Ren’Py installs, preserve character resources beside the game directory, and include the historical Python 2 sets module in new legacy builds. Existing games keep their runtime until explicitly reinstalled.
+
 - Add an experimental official Ren’Py 7.8.7 Python 2 browser engine alongside 8.x, including a distinct legacy loader, native save bridge, and runtime selection on import and reinstall. Older Ren’Py 6 projects use the 7.x compatibility path, without rewriting their Python code.
 
 - Persist Artemis native save files per account through the existing durable browser queue, server save history and device synchronization. Restore the save directory before boot and wait for native writes and upload confirmation when exiting.

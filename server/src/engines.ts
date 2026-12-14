@@ -156,17 +156,19 @@ export class EngineStore {
     const known = new Set([...engines.map((e) => e.version), ...installed])
     // An installed engine the index does not list counts as stable.
     const prereleases = new Set(engines.filter((e) => e.prerelease).map((e) => e.version))
-    const want = requested || this.cfg.defaultEngine
+    const sourceMajor = Number((gameRenpy ?? '').split('.')[0]) || undefined
+    const wantsLegacy = python === 2 || (sourceMajor !== undefined && sourceMajor <= 7 && python !== 3)
+    const knownGeneration = wantsLegacy ? 7 : python === 3 || sourceMajor !== undefined ? 8 : undefined
+    // A configured default is a preference within the detected generation.
+    // Only an explicit per-game selection can cross Python generations.
+    const preferred = this.cfg.defaultEngine
+    const want = requested || (preferred && (!knownGeneration || legacy(preferred) === (knownGeneration === 7)) ? preferred : '')
     if (want) {
       if (!known.has(want)) throw new Error(`Engine ${want} is not available (have: ${[...known].join(', ') || 'none'})`)
       return want
     }
-    // Prefer a real Python 2 engine for known legacy games. Keep the old 8.x
-    // fallback for source-only deployments without a bundled/indexed 7 pack.
-    const sourceMajor = Number((gameRenpy ?? '').split('.')[0]) || undefined
-    const wantsLegacy = python === 2 || (sourceMajor !== undefined && sourceMajor <= 7 && python !== 3)
-    const hasLegacy = [...known].some(legacy)
-    const major = wantsLegacy && hasLegacy ? 7 : Math.max(8, sourceMajor ?? 8)
+    // Never silently run a detected Python 2 game in Python 3.
+    const major = wantsLegacy ? 7 : Math.max(8, sourceMajor ?? 8)
     const inMajor = [...known].filter((v) => Number(v.split('.')[0]) === major).sort(cmp)
     const stable = inMajor.filter((v) => !prereleases.has(v))
     const best = stable[stable.length - 1]
@@ -178,6 +180,13 @@ export class EngineStore {
     }
     if (!best) throw new Error(`No Ren'Py ${major} engine is available`)
     return best
+  }
+
+  /** New builds use the current bundled Python package even when the shared
+   * browser binaries of this engine were installed by an older image. */
+  async projectZip(version: string, dir: string): Promise<string> {
+    return version === LEGACY_ENGINE && await this.bundled()
+      ? join(this.legacyBundle, ENGINE_FILES.zip) : join(dir, ENGINE_FILES.zip)
   }
 
   async ready(version: string): Promise<boolean> {

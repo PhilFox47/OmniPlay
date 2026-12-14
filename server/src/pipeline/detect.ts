@@ -112,10 +112,12 @@ export interface GameMeta {
  */
 export function renpyVersionFromVc(vc: string, init?: string, python?: 2 | 3): string | undefined {
   const m = vc.match(/^version\s*=\s*['"]([^'"]+)['"]/m)
-  if (m) return m[1]
+  if (m && /^\d/.test(m[1]!)) return m[1]
+  const literal = (init ?? '').match(/^\s*version(?:_only)?\s*=\s*['"](?:Ren'Py\s+)?(\d+\.\d+\.\d+[\d.a-z]*)['"]/m)
+  if (literal) return literal[1]
   // Ren'Py 7.4 to 8.0 define it twice, for Python 2 (7.x) and Python 3 (8.x). Which one a game
   // runs depends on the Python it ships (pythonOf); without that, the Python 3 one.
-  const tuples = [...(init ?? '').matchAll(/^\s*version_tuple\s*=\s*\((\d+),\s*(\d+),\s*(\d+)/gm)].map((t) => [+t[1]!, +t[2]!, +t[3]!])
+  const tuples = [...(init ?? '').matchAll(/^\s*version_tuple\s*=\s*\((\d+),\s*(\d+),\s*(\d+)(?:,\s*(\d+))?/gm)].map((t) => [Number(t[1]), Number(t[2]), Number(t[3]), ...(t[4] ? [Number(t[4])] : [])])
   if (!tuples.length) return undefined
   tuples.sort((a, b) => b[0]! - a[0]! || b[1]! - a[1]! || b[2]! - a[2]!)
   const t = python === 2 ? tuples[tuples.length - 1]! : tuples[0]!
@@ -131,7 +133,12 @@ export function pythonOf(paths: string[], root: string): 2 | 3 | undefined {
   let py2 = false
   let py3 = false
   for (const p of paths) {
-    if (!p.startsWith(`${root}lib/`)) continue
+    if (!p.startsWith(root)) continue
+    const relative = p.slice(root.length)
+    // Older Windows distributions may have Python beside the executable.
+    if (/^python2\d\.dll$/i.test(relative)) { py2 = true; continue }
+    if (/^python3\d+\.dll$/i.test(relative)) { py3 = true; continue }
+    if (!relative.startsWith('lib/')) continue
     const dir = p.slice(root.length + 4).split('/')[0]!
     if (/^(python2|py2-)/.test(dir) || /(?:^|\/)(?:lib)?python(?:2\.\d|2\d)(?:[.\/]|$)/i.test(p.slice(root.length))) py2 = true
     else if (/^(python3|py3-)/.test(dir) || /(?:^|\/)(?:lib)?python(?:3\.\d|3\d+)(?:[.\/]|$)/i.test(p.slice(root.length))) py3 = true

@@ -20,8 +20,9 @@ async function api(path, method='GET', body, raw=false) {
 async function fixture(major) {
   const zip = new ZipFile()
   const add=(path,body)=>zip.addBuffer(Buffer.from(body),'Fixture/'+path)
+  add('characters/sample.chr','original character resource')
   add('game/options.rpy','define config.name = "OmniPlay Legacy '+major+'"\ndefine config.save_directory = "OmniPlay-Legacy-'+major+'"\ndefine config.screen_width = 640\ndefine config.screen_height = 360\n')
-  add('game/script.rpy','init python:\n    import sys\n    assert sys.version_info[0] == 2\n    legacy_value = sum(xrange(4))\n    print "OMNIPLAY_LEGACY_OK"\nlabel main_menu:\n    return\nlabel start:\n    "Python 2 fixture."\n    $ renpy.pause(hard=True)\n    return\n')
+  add('game/script.rpy','init python:\n    import sys\n    assert sys.version_info[0] == 2\n    from sets import Set, ImmutableSet\n    assert Set([1, 2]) == Set([2, 1])\n    assert ImmutableSet([1, 2]) == ImmutableSet([2, 1])\n    legacy_value = sum(xrange(4))\n    print "OMNIPLAY_LEGACY_OK"\nlabel main_menu:\n    return\nlabel start:\n    "Python 2 fixture."\n    $ renpy.pause(hard=True)\n    return\n')
   add('renpy/vc_version.py',major===6?'vc_version = 4\n':"version = '7.4.11.2'\n")
   if(major===6) {
     add('renpy/__init__.py','version_tuple = (6, 99, 12, vc_version)\n')
@@ -55,7 +56,7 @@ async function open(game) {
   page.on('console',m=>{if(m.type()==='error')console.error(m.text())})
   await page.goto(new URL(game.playUrl,base).href,{timeout:60000})
   await page.waitForFunction(()=>typeof window.renpy_exec==='function'&&window.__renplayRuntime?.state.ready,{},{timeout:90000})
-  assert.deepEqual(await execute(page,'import sys\nresult = [sys.version_info[0], sum(xrange(4))]'),[2,6])
+  assert.deepEqual(await execute(page,'import sys, os\nresult = [sys.version_info[0], sum(xrange(4)), open(os.path.join(renpy.config.basedir, "characters", "sample.chr"), "rb").read()]'),[2,6,'original character resource'])
   return page
 }
 try {

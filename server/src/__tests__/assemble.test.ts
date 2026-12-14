@@ -58,6 +58,7 @@ describe('assemble', () => {
       rules,
       placeholders,
       extra: new Map([['zz_patch.rpy', Buffer.from('init: pass')]]),
+      rootFiles: new Map([['characters/sample.chr', Buffer.from('original')]]),
       ctx,
     })
     expect(res.streamed.files).toBe(4)
@@ -67,6 +68,7 @@ describe('assemble', () => {
     expect(names).toEqual(
       [
         '_placeholders/images/bg copy.png',
+        'characters/sample.chr',
         '_placeholders/images/bg.png',
         'game/gui/button.png',
         'game/images/menu.png',
@@ -78,6 +80,7 @@ describe('assemble', () => {
         'renpy/__init__.pyc',
       ].sort(),
     )
+    expect((await readAll(await src.entries.find(e => e.path === 'characters/sample.chr')!.open())).toString()).toBe('original')
     const compat = (await readAll(await src.entries.find((e) => e.path === 'game/renplay_web.rpy')!.open())).toString()
     expect(compat).toMatch(/^python early:$/m)
     const list = (await readAll(await src.entries.find((e) => e.path === 'game/renpyweb_remote_files.txt')!.open())).toString()
