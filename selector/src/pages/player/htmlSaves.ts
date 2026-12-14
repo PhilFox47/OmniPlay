@@ -1,5 +1,7 @@
 import { queueHtmlSave, uploadHtmlSave } from '../../lib/html-save-queue'
-import { HTML_STORAGE_FILES } from '@shared/html'
+import { ARTEMIS_STORAGE_FILE, HTML_STORAGE_FILES } from '@shared/html'
+
+export interface NativeSaveRequest { id: string; base: number; unanswered?: string }
 
 /** Who and where, read when a snapshot arrives: the player may move to another game. */
 export interface HtmlSaveContext {
@@ -11,7 +13,7 @@ export interface HtmlSaveContext {
 
 export interface HtmlSaveKeeper {
   /** Keeps a snapshot of the game's whole storage (localStorage, or IndexedDB as 'idb'). */
-  store(saveDir: string, kind: string | undefined, data: string): void
+  store(saveDir: string, kind: string | undefined, data: string, native?: NativeSaveRequest): void
   /** Settles once every snapshot sent so far is kept on this device. */
   kept(): Promise<unknown>
 }
@@ -25,19 +27,30 @@ export function htmlSaveKeeper(context: () => HtmlSaveContext): HtmlSaveKeeper {
   let write: Promise<unknown> = Promise.resolve()
   let upload: Promise<unknown> = Promise.resolve()
   return {
-    store(saveDir, kind, data) {
+    store(saveDir, kind, data, native) {
       const { userId, gameId, send, onSignedOut } = context()
-      const path = `${saveDir}/${kind === 'idb' ? HTML_STORAGE_FILES.idb : HTML_STORAGE_FILES.local}`
+      const path = `${saveDir}/${native ? ARTEMIS_STORAGE_FILE : kind === 'idb' ? HTML_STORAGE_FILES.idb : HTML_STORAGE_FILES.local}`
       write = write
         .catch(() => {})
         .then(async () => {
-          const entry = await queueHtmlSave(userId, gameId, path, data)
-          send({ type: 'renplay:storage-kept', kind, data, userId })
+          const entry = await queueHtmlSave(userId, gameId, path, data, native && { base: native.base, unanswered: native.unanswered })
+          send({ type: 'renplay:storage-kept', kind, userId, ...(native ? { id: native.id, ok: true } : { data }) })
           upload = upload.catch(() => {})
-            .then(() => uploadHtmlSave(entry))
-            .catch(onSignedOut)
+            .then(async () => {
+              const result = await uploadHtmlSave(entry)
+              if (native) send({ type: 'renplay:storage-uploaded', kind, id: native.id, userId, ok: true, ...result })
+            })
+            .catch((error: unknown) => {
+              if (native) {
+                send({ type: 'renplay:storage-uploaded', kind, id: native.id, userId, ok: false })
+                if (error instanceof Error && error.message.startsWith('You were signed out')) onSignedOut()
+              } else onSignedOut()
+            })
         })
-        .catch(onSignedOut)
+        .catch(() => {
+          if (native) send({ type: 'renplay:storage-kept', kind, id: native.id, userId, ok: false })
+          else onSignedOut()
+        })
     },
     kept: () => write,
   }

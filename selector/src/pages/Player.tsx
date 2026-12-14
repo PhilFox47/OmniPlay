@@ -217,7 +217,13 @@ export default function Player() {
           break
         case 'renplay:storage':
           // A game's whole storage, kept within the size a save file may have on the server.
-          if (sandboxed && typeof d.data === 'string' && d.data.length <= 32 << 20 && game?.saveDir) htmlSaves.store(game.saveDir, d.kind, d.data)
+          if (sandboxed && typeof d.data === 'string' && d.data.length <= 32 << 20 && game?.saveDir) {
+            if (game.family === 'artemis') {
+              if (d.kind === 'artemis' && typeof d.id === 'string' && d.id.length <= 100 && Number.isSafeInteger(d.base) && d.base >= 0) {
+                htmlSaves.store(game.saveDir, d.kind, d.data, { id: d.id, base: d.base, unanswered: typeof d.unanswered === 'string' ? d.unanswered : undefined })
+              }
+            } else if (d.kind !== 'artemis') htmlSaves.store(game.saveDir, d.kind, d.data)
+          }
           break
         case 'renplay:exited':
           void qc.invalidateQueries({ queryKey: ['games'] })
@@ -241,7 +247,7 @@ export default function Player() {
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameId, resume, sandboxed, game?.saveDir, muted])
+  }, [gameId, resume, sandboxed, game?.saveDir, game?.family, muted])
 
   useEffect(() => {
     if (game?.screen && !screenSize) setScreenSize(game.screen)

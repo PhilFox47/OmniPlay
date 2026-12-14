@@ -613,6 +613,40 @@ describe('adult access and signed game URLs', () => {
       expect((await request(a.app).get(url.replace('index.html', encodeURIComponent(name)))).status, name).toBeGreaterThanOrEqual(400)
     }
   })
+  it('keeps native Artemis snapshots account- and game-scoped, reloads binary records, and retains conflicts', async () => {
+    const a = await start(), admin = await login(a), id = await add(a, admin), player = await login(a, 'player', 'player password')
+    game(a, 'artemis', { family: 'artemis', entry: '__artemis/index.html' })
+    game(a, 'other-artemis', { family: 'artemis', entry: '__artemis/index.html' })
+    game(a, 'safe')
+    const root = join(a.accounts.cfg.gamesDir, 'artemis', 'b1'); mkdirSync(root, { recursive: true })
+    const page = '<html><head></head><body>Fixture</body></html>'
+    writeFileSync(join(root, 'assets.pack'), page); writeFileSync(join(root, 'assets.json'), JSON.stringify({ '__artemis/index.html': [0, Buffer.byteLength(page)] }))
+    const path = 'artemis/artemisStorage.json'
+    const snapshot = (name: string, data: string) => JSON.stringify({ format: 1, files: [[name, Buffer.from(data).toString('base64')]] })
+    const put = (cookie: string, data: string, base: number, target = path, gameId = 'artemis', time = Date.now()) => request(a.app).put('/api/saves/' + gameId + '/file?path=' + encodeURIComponent(target)).set(site).set('Cookie', cookie).set('content-type', 'application/octet-stream').set('x-base', String(base)).set('x-mtime', String(time)).send(data)
+    await put(admin, snapshot('owner.dat', 'owner-only'), 0).expect(200)
+    const first = snapshot('save0001.dat', 'player-only')
+    const wrote = await put(player, first, 0).expect(200)
+    const url = (await request(a.app).get('/api/games/artemis').set('Cookie', player).expect(200)).body.game.playUrl
+    const response = await request(a.app).get(url).expect(200)
+    expect(response.text).toContain('"artemisSave":' + first)
+    expect(response.text).toContain('"userId":' + id)
+    expect(response.text).not.toContain('owner.dat')
+    expect(response.headers['cache-control']).toBe('no-store')
+    expect(response.headers['content-security-policy']).not.toContain('allow-same-origin')
+    await put(player, first, 0, 'other-artemis/artemisStorage.json').expect(403)
+    await put(player, first, 0, path, 'safe').expect(403)
+    await put(player, '{"format":1,"files":[["bad","!"]]}', wrote.body.mtime).expect(400)
+    const next = snapshot('save0002.dat', 'latest')
+    const changed = await put(player, next, wrote.body.mtime, path, 'artemis', wrote.body.mtime + 100).expect(200)
+    const older = await put(player, first, wrote.body.mtime, path, 'artemis', wrote.body.mtime + 10).expect(200)
+    expect(older.body.conflict).toBe('kept')
+    expect((await a.services.saveStores.of(id).read('artemis', 'artemisStorage.json')).toString()).toBe(next)
+    expect((await a.services.saveStores.of(id).history('artemis', 'artemisStorage.json')).length).toBeGreaterThan(0)
+    expect(changed.body.mtime).toBeGreaterThan(wrote.body.mtime)
+    expect((await a.services.saveStores.of(1).read('artemis', 'artemisStorage.json')).toString()).toContain('owner.dat')
+  })
+
   it('binds sandboxed HTML URLs to user, game, build and live session and revokes them on sign-out', async () => {
     const a = await start(), admin = await login(a), id = await add(a, admin), player = await login(a, 'player', 'player password')
     game(a, 'html', { family: 'html', entry: 'index.html' })

@@ -38,7 +38,8 @@ const LARGER = {
 // Fork build identity and access-matrix regression coverage.
 // Artemis PF8 recognition and blocked-import regression coverage.
 // Experimental native resource isolation regression coverage.
-const TEST_LINES = 15952
+// Native Artemis account isolation, snapshot validation and conflict regression coverage.
+const TEST_LINES = 16005
 const TEST_ROOM = 100
 
 const problems = []

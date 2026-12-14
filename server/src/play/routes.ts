@@ -8,7 +8,8 @@ import { ENGINE_FILES } from '../engines.js'
 import { PackReader } from '../pipeline/pack.js'
 import { isPresplash } from '../pipeline/project.js'
 import { HttpError, assertSlug, cleanRelPath, isSlug } from '../util/paths.js'
-import { HTML_STORAGE_FILES } from '../shared/html.js'
+import { ARTEMIS_STORAGE_FILE, HTML_STORAGE_FILES } from '../shared/html.js'
+import { parseArtemisSnapshot } from '../saves/artemis.js'
 import type { Services } from '../services.js'
 import type { OfflineManifest } from '../shared/api.js'
 import { parseGamePath, type GamePath } from './path.js'
@@ -174,9 +175,12 @@ export function createPlayRouter(s: Services): Router {
    * localStorage put first in <head>, before any of the game's scripts.
    */
   async function htmlPage(page: string, game: GameRow): Promise<string> {
-    // The trial host uses memory-only saves and its own player bridge. Do not initialize HTML storage.
+    // Native Artemis saves are account-scoped and independent of browser storage.
     if (game.family === 'artemis') {
-      const config = JSON.stringify({ userId: viewer()?.user.id ?? 1 })
+      if (!game.save_dir) throw new HttpError(409, 'Artemis save directory is missing')
+      const file = await s.saves.stat(game.save_dir, ARTEMIS_STORAGE_FILE)
+      const artemisSave = file ? parseArtemisSnapshot(await s.saves.read(game.save_dir, ARTEMIS_STORAGE_FILE)) : null
+      const config = JSON.stringify({ userId: viewer()?.user.id ?? 1, artemisSave, artemisBase: file?.mtimeMs ?? 0 }).replace(/</g, '\\u003c')
       return page.replace('<head>', `<head><script>window.__renplay=${config};</script>`)
     }
     const stored = async (name: string): Promise<Record<string, unknown> | null> => {

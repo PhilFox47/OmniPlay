@@ -9,6 +9,8 @@ import { readZipEntries } from '../util/zip.js'
 import { cachedSaveMeta, cachedSceneHash } from './cache.js'
 import { createSavesImportRouter } from './import-routes.js'
 import { SHARED_DIRS } from './store.js'
+import { ARTEMIS_STORAGE_FILE } from '../shared/html.js'
+import { parseArtemisSnapshot } from './artemis.js'
 import type { Services } from '../services.js'
 import { SYNC_SETTING, downloadSync, syncCodesOn, uploadSync } from './sync.js'
 import { dirSize, sha1 } from '../util/fsx.js'
@@ -94,10 +96,21 @@ function gameSaves(s: Services): Router {
     return { dir: top, name }
   }
 
+  /** The native snapshot is not a shared Ren'Py path. Only its owning game may use it via the runtime file API. */
+  const artemisPath = (g: GameRow, dir: string, name: string): boolean => {
+    const reserved = name.toLowerCase() === ARTEMIS_STORAGE_FILE.toLowerCase()
+    if (g.family === 'artemis' || reserved) {
+      if (g.family !== 'artemis' || dir !== g.save_dir || name !== ARTEMIS_STORAGE_FILE) throw new HttpError(403, 'Artemis saves are scoped to this game')
+      return true
+    }
+    return false
+  }
+
   /** Raw read of any file in the central tree (lazy files in the runtime). */
   router.get('/:id/raw', async (req, res) => {
-    game(req)
+    const g = game(req)
     const { dir, name } = resolvePath(req.query['path'])
+    artemisPath(g, dir, name)
     const data = await s.saves.read(dir, name)
     res.setHeader('Cache-Control', 'no-store')
     // The version sent, so a device that loads it knows what it saw.
@@ -107,8 +120,9 @@ function gameSaves(s: Services): Router {
 
   // The body is refused while it arrives once it passes the limit, never held whole in memory.
   router.put('/:id/file', express.raw({ type: () => true, limit: limits.file }), async (req, res) => {
-    game(req)
+    const g = game(req)
     const { dir, name } = resolvePath(req.query['path'])
+    const artemis = artemisPath(g, dir, name)
     const body = req.body as Buffer
     if (!Buffer.isBuffer(body)) throw new HttpError(400, 'Expected a binary body')
     if (body.length > limits.file) throw new HttpError(413, `A save here can be at most ${Math.round(limits.file / (1 << 20))} MB`)
@@ -118,15 +132,20 @@ function gameSaves(s: Services): Router {
     }
     const mtime = Number(req.header('x-mtime')) || undefined
     const base = baseHeader(req)
+    if (artemis) {
+      if (base === undefined) throw new HttpError(400, 'Artemis save must include its base version')
+      parseArtemisSnapshot(body)
+    }
     const rawUnanswered = req.header('x-unanswered')
     const unanswered = rawUnanswered && /^[0-9a-f]{1,8}:\d{1,9}$/.test(rawUnanswered) ? rawUnanswered : undefined
-    const f = await s.saves.write(dir, name, body, { mtimeMs: mtime, reason: 'game', base, unanswered })
+    const f = await s.saves.write(dir, name, body, { mtimeMs: mtime, reason: 'game', base, unanswered, everyKind: artemis })
     res.json({ ok: true, size: f.size, mtime: f.mtimeMs, sha1: sha1(body), ...(f.conflict ? { conflict: f.conflict } : {}) })
   })
 
   router.delete('/:id/file', async (req, res) => {
-    game(req)
+    const g = game(req)
     const { dir, name } = resolvePath(req.query['path'])
+    if (artemisPath(g, dir, name)) throw new HttpError(400, 'Delete native saves through the game')
     const removed = await s.saves.remove(dir, name, 'game-delete', baseHeader(req))
     // Another device saved it since this one last saw it: the save stays, and the device loads it.
     if (removed === 'changed') {

@@ -91,8 +91,8 @@ export function useHtmlSaves(sandboxed: boolean, userId: number, gameId: string,
     setReady(false)
     void replayHtmlSaves(userId, gameId).then(() => {
       if (!stopped) setReady(true)
-    }).catch(() => {
-      if (!stopped) onFailed('Your unsent saves are kept on this device. Connect and retry to sync them before playing.')
+    }).catch((error: unknown) => {
+      if (!stopped) onFailed(error instanceof Error && error.message.startsWith('Another device') ? error.message : 'Your unsent saves are kept on this device. Connect and retry to sync them before playing.')
     })
     return () => { stopped = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
