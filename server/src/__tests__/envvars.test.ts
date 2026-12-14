@@ -33,6 +33,11 @@ describe('environment variables', () => {
     for (const v of ENV_VARS) delete process.env[v.name]
     try {
       const cfg = loadConfig()
+      expect(cfg.telemetry).toBe('off')
+      expect(cfg.telemetryUrl).toBe('')
+      process.env['RENPLAY_TELEMETRY'] = 'on'
+      process.env['RENPLAY_TELEMETRY_URL'] = 'https://telemetry.renplay.org/v1/report'
+      expect(loadConfig()).toMatchObject({ telemetry: 'off', telemetryUrl: '' })
       expect(cfg.port).toBe(3000)
       expect(cfg.gamesDir).toBe('/games')
       expect(cfg.archivesDir).toBe('/games/_archives')

@@ -18,7 +18,7 @@ export function createTelemetryRouter(s: Services): Router {
 
   router.put('/system/telemetry', (req, res) => {
     if (typeof req.body?.on !== 'boolean') throw new HttpError(400, 'Expected { on: true or false }')
-    telemetry.set(req.body.on)
+    if (!telemetry.status().locked) telemetry.set(req.body.on)
     res.json(telemetry.status())
   })
 

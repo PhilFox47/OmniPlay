@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Usage reporting is disabled in OmniPlay without changing shared Renplay telemetry settings.
+
 - OmniPlay uses its own container image metadata and development and release publishing targets.
 
 ### Changed

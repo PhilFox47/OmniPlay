@@ -802,11 +802,11 @@ Run Renplay as a public demo. The sign-in page offers Try the demo, a shared gue
 
 <div class="config-default">
 
-Default: on
+Default: off
 
 </div>
 
-Renplay sends an anonymous usage report once a day. `off` sends nothing at all. When this is set, it wins over the switch in Settings. The Telemetry page of the docs says what the report holds.
+OmniPlay disables usage reporting regardless of this variable. Kept for compatibility with existing Renplay installations.
 
 </div>
 
@@ -816,11 +816,11 @@ Renplay sends an anonymous usage report once a day. `off` sends nothing at all. 
 
 <div class="config-default">
 
-Default: `https://telemetry.renplay.org/v1/report`
+Default: empty
 
 </div>
 
-Where the usage report goes. Change it only to try the report against a collector of your own.
+Unused by OmniPlay because usage reporting is disabled. Kept for compatibility.
 
 </div>
 

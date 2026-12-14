@@ -191,6 +191,10 @@ export function loadConfig(): Config {
     console.warn('config: RENPLAY_LDAP_ADULT_GROUPS is set, so the RENPLAY_LDAP_ADULT_FILTER alias is ignored.')
   const oidcGroups = adultGroups(text('RENPLAY_OIDC_ADULT_GROUPS'), 'RENPLAY_OIDC_ADULT_GROUPS', text('RENPLAY_OIDC_ADULT_GROUP'), 'RENPLAY_OIDC_ADULT_GROUP')
   const ldapGroups = adultGroups(text('RENPLAY_LDAP_ADULT_GROUPS'), 'RENPLAY_LDAP_ADULT_GROUPS', '', '')
+  // Never send usage reports using settings from a shared upstream library.
+  const requestedTelemetry = text('RENPLAY_TELEMETRY')
+  const requestedCollector = text('RENPLAY_TELEMETRY_URL')
+  if (requestedTelemetry !== 'off' || requestedCollector) console.warn('OmniPlay ignores telemetry configuration. Usage reporting is disabled.')
   return {
     auth: auth as '' | 'on' | 'off',
     authUser: int('RENPLAY_AUTH_USER'),
@@ -259,8 +263,8 @@ export function loadConfig(): Config {
     backupKeep: Math.max(1, int('RENPLAY_BACKUP_KEEP')),
     recipesDir: text('RENPLAY_RECIPES_DIR') || join(dataDir, 'recipes'),
     syncServer: text('RENPLAY_SYNC_SERVER').replace(/\/+$/, ''),
-    telemetry: process.env['RENPLAY_TELEMETRY']?.trim() ? (bool('RENPLAY_TELEMETRY') ? 'on' : 'off') : '',
-    telemetryUrl: text('RENPLAY_TELEMETRY_URL'),
+    telemetry: 'off',
+    telemetryUrl: '',
     install: text('RENPLAY_INSTALL'),
   }
 }

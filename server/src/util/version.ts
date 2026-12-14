@@ -14,4 +14,4 @@ export const VERSION = ((): string => {
 })()
 
 /** What Renplay calls itself to renplay.org hosts. */
-export const USER_AGENT = `Renplay/${VERSION} (+https://renplay.org)`
+export const USER_AGENT = `OmniPlay/${VERSION} (+https://github.com/PhilFox47/OmniPlay)`

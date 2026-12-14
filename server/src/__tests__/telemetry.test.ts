@@ -126,7 +126,7 @@ describe('telemetry report', () => {
     expect(sent.init.method).toBe('POST')
     const headers = new Headers(sent.init.headers)
     expect(headers.get('content-type')).toBe('application/json')
-    expect(headers.get('user-agent')).toBe(`Renplay/${VERSION} (+https://renplay.org)`)
+    expect(headers.get('user-agent')).toBe(`OmniPlay/${VERSION} (+https://github.com/PhilFox47/OmniPlay)`)
     expect(Buffer.byteLength(String(sent.init.body))).toBeLessThan(64 * 1024)
   })
 
@@ -195,6 +195,8 @@ describe('telemetry switch', () => {
     expect(a.db.getSetting('telemetry_days', null)).toBeNull()
     expect(a.db.getSetting('telemetry_instance', '')).toBe('')
     expect(a.services.telemetry.status()).toEqual({ on: false, locked: true, chosen: false })
+    await request(a.app).put('/api/system/telemetry').send({ on: true }).expect(200)
+    expect(a.db.getSetting('telemetry', null)).toBeNull()
   })
 
   it('makes no request at all when an admin turns it off, and forgets what was counted', async () => {
