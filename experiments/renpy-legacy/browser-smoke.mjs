@@ -15,7 +15,7 @@ async function api(path, method='GET', body, raw=false) {
   const res=await fetch(base+path,{method,headers:body===undefined?{}:{'content-type':raw?'application/octet-stream':'application/json'},body:body===undefined?undefined:raw?body:JSON.stringify(body)})
   const data=await res.text()
   assert.ok(res.ok,method+' '+path+' '+res.status+' '+data.slice(0,1000))
-  return JSON.parse(data)
+  return data ? JSON.parse(data) : null
 }
 async function fixture(major) {
   const zip = new ZipFile()
@@ -34,14 +34,14 @@ async function fixture(major) {
   const upload=await api('/api/uploads','POST',{name:'legacy-'+major+'.zip',size:data.length})
   await api('/api/uploads/'+upload.id+'?offset=0','PUT',data,true)
   const done=await api('/api/uploads/'+upload.id+'/complete','POST',{})
-  const job=await api('/api/imports','POST',{source:done.path})
+  const job=await api('/api/imports','POST',{source:{kind:'archive',path:done.path}})
   for(let i=0;i<180;i++){
     const jobs=await api('/api/jobs')
     const entry=jobs.jobs.find(j=>j.id===job.jobId)
     if(entry && ['failed','error','cancelled'].includes(entry.status)) throw Error(JSON.stringify(entry))
     const games=await api('/api/games')
     const game=games.games.find(g=>g.title==='OmniPlay Legacy '+major)
-    if(game && game.engine==='7.8.7' && game.playUrl) return game
+    if(game && game.status==='installed' && game.engine==='7.8.7' && game.playUrl) return game
     await sleep(1000)
   }
   throw Error('Legacy import did not complete: '+major)
