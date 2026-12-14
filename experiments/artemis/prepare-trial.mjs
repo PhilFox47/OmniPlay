@@ -1,0 +1,20 @@
+// Modify only the isolated, pinned reference checkout used by the lab.
+import { readFile, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const actual = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
+if (actual !== 'ded893567114df9af37e26a7c4ef00bfba1b8ef0') throw Error('Unexpected reference revision')
+const path = new URL('../src/engines/artemis/revision.ts', import.meta.url)
+const original = await readFile(path, 'utf8')
+const marker = "// OMNIPLAY LAB ONLY: unverified Rev.3067 candidate"
+if (original.includes(marker)) {
+  console.log('Trial already installed in this checkout')
+  process.exit(0)
+}
+const anchor = "export function artemisRevision(executableSha256: string): ArtemisRevision {\n  const revision = revisions.get(executableSha256.toLowerCase());"
+if (!original.includes(anchor)) throw Error('Reference registry has changed')
+const replacement = "// OMNIPLAY LAB ONLY: unverified Rev.3067 candidate\nlet omniPlay3067Trial = false;\nexport function enableOmniPlay3067Trial(enabled: boolean): void {\n  omniPlay3067Trial = enabled;\n}\nexport function artemisRevision(executableSha256: string): ArtemisRevision {\n  const identity = executableSha256.toLowerCase();\n  if (omniPlay3067Trial && identity === '7e777ababac64bf6ac8f7c1dc26d9d5776918312ec5441e0b88d596453f50dda') {\n    // Verified boot values, with remaining behavior an explicit 3083-x64 hypothesis.\n    // Never ship in a production runtime or use with original saves.\n    return Object.freeze({\n      ...revisions.get(ARTEMIS_3083_X64_EXECUTABLE_SHA256)!,\n      executableSha256: identity,\n      engineVersion: 3067,\n      buildDate: 'Sun Jul 24 19:54:51 2022',\n      minimumSupportVersion: 1103,\n      saveDataVersion: 1003,\n      llp64: true,\n      publishesGraphicsFeatureLevel: true,\n      graphicsApi: 'd3d11',\n    });\n  }\n  const revision = revisions.get(identity);"
+await writeFile(path, original.replace(anchor, replacement))
+console.log('Prepared opt-in Rev.3067 candidate (lab only)')

@@ -1,23 +1,30 @@
 import { BlobSource } from '../src/core/source.js'
 import { ArtemisFiles } from '../src/engines/artemis/files.js'
-import { artemisRevision } from '../src/engines/artemis/revision.js'
+import { artemisRevision, enableOmniPlay3067Trial } from '../src/engines/artemis/revision.js'
 import { ArtemisBrowserPlayer } from '../src/engines/artemis/browser/player.js'
-import { IndexedDbStore } from '../src/platform/store.js'
+import { IndexedDbStore, MemoryStore, type RecordStore } from '../src/platform/store.js'
 import { inspectInstallation } from './mount.mjs'
+import { trial3067Hash } from './rev3067.mjs'
 
 const folder = document.querySelector<HTMLInputElement>('#folder')!
 const start = document.querySelector<HTMLButtonElement>('#play')!
 const stop = document.querySelector<HTMLButtonElement>('#stop')!
 const surface = document.querySelector<HTMLElement>('#surface')!
 const status = document.querySelector<HTMLElement>('#status')!
+const trial = document.querySelector<HTMLInputElement>('#trial')!
+const trialLabel = document.querySelector<HTMLElement>('#trial-label')!
+const candidate = () => installation?.executableSha256 === trial3067Hash
 let installation: Awaited<ReturnType<typeof inspectInstallation>> | null = null
 let player: ArtemisBrowserPlayer | null = null
-let store: IndexedDbStore | null = null
+let store: RecordStore | null = null
 let busy = false
 const report = (message: unknown) => { status.textContent = String(message instanceof Error ? message.message : message) }
 function controls() {
   folder.disabled = busy || !!player
-  start.disabled = busy || !!player || !installation?.profile
+  trialLabel.hidden = !candidate()
+  trial.disabled = busy || !!player
+  start.textContent = candidate() ? 'Start Rev.3067 trial' : 'Start supported game'
+  start.disabled = busy || !!player || !(installation?.profile || (candidate() && trial.checked))
   stop.disabled = busy || !player
 }
 function close() {
@@ -25,6 +32,7 @@ function close() {
   player = null
   store?.close()
   store = null
+  enableOmniPlay3067Trial(false)
   surface.replaceChildren()
   controls()
 }
@@ -32,6 +40,8 @@ folder.onchange = async () => {
   if (busy || player) return
   busy = true
   installation = null
+  trial.checked = false
+  enableOmniPlay3067Trial(false)
   controls()
   try {
     const entries = Array.from(folder.files ?? [], file => {
@@ -46,6 +56,7 @@ folder.onchange = async () => {
       'Mounted PF8 archives: ' + i.files.archives.length,
       'Known paths: ' + i.paths.size,
       i.profile ? 'Exact revision profile found. Experimental start enabled.'
+        : candidate() ? 'Exact Rev.3067 identity found. Boot metadata verified; runtime behavior is unverified. Tick the trial checkbox to attempt a start with disposable saves.'
         : 'No exact revision profile found. Inspection only; the engine will not start.',
     ].join('\n'))
   } catch (e) { report(e) }
@@ -53,11 +64,13 @@ folder.onchange = async () => {
 }
 start.onclick = async () => {
   const i = installation
-  if (!i?.profile || busy || player) return
+  const experimental = candidate() && trial.checked
+  if (!i || (!i.profile && !experimental) || busy || player) return
   busy = true
   controls()
   try {
-    store = await IndexedDbStore.open(['omniplay-artemis-lab', i.executableSha256, i.base])
+    enableOmniPlay3067Trial(experimental)
+    store = experimental ? new MemoryStore() : await IndexedDbStore.open(['omniplay-artemis-lab', i.executableSha256, i.base])
     const saves = store
     player = new ArtemisBrowserPlayer({
       document, executableSha256: i.executableSha256, files: i.files, paths: i.paths,
@@ -75,12 +88,13 @@ start.onclick = async () => {
       closed: () => { close(); report('Game closed.') },
     })
     surface.replaceChildren(player.panel)
-    report('Running experimental local player. Saves remain in this laboratory browser profile.')
+    report(experimental ? 'Rev.3067 trial running. All saves are temporary and will disappear when closed.' : 'Running experimental local player. Saves remain in this laboratory browser profile.')
     player.start()
   } catch (e) { close(); report(e) }
   finally { busy = false; controls() }
 }
-stop.onclick = () => { close(); report('Player closed. Use the original game save menu before closing.') }
+trial.onchange = controls
+stop.onclick = () => { const experimental = candidate(); close(); report(experimental ? 'Player closed. Trial saves discarded.' : 'Player closed.') }
 window.addEventListener('resize', () => player?.relayout())
 window.addEventListener('pagehide', () => close())
 controls()

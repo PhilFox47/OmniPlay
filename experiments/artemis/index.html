@@ -4,8 +4,9 @@
 <style>body{background:#15121b;color:#eee;font:16px system-ui;margin:1rem}main{max-width:1000px;margin:auto}button,input{font:inherit;margin:.5rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}#surface{height:min(75vh,720px);background:#08080b}#surface section{width:100%;height:100%}canvas{max-width:100%;max-height:100%}</style>
 </head><body><main>
 <h1>OmniPlay Artemis laboratory</h1>
-<p>Local development only. Select an installation you are authorized to use. No uploads, OmniPlay accounts, existing saves or cloud synchronization. Unknown executable revisions cannot start.</p>
+<p>Local development only. Select an installation you are authorized to use. No uploads, OmniPlay accounts, existing saves or cloud synchronization. Unknown executable revisions cannot start except the explicitly enabled, exact-hash Rev.3067 trial. The trial uses disposable memory saves.</p>
 <label>Game folder <input id="folder" type="file" webkitdirectory multiple></label>
+<label id="trial-label" hidden><input type="checkbox" id="trial"> Allow unverified Rev.3067 trial (all saves discarded)</label>
 <button id="play" disabled>Start supported game</button><button id="stop" disabled>Close player</button>
 <pre id="status" role="status">Select a folder.</pre><div id="surface"></div>
 <script type="module" src="./host.ts"></script>

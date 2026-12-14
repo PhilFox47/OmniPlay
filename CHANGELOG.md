@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Add an opt-in, exact-hash Rev.3067 candidate to the Artemis laboratory using verified boot metadata and disposable test saves; production compatibility remains unverified.
+
 - Add an isolated, source-built Artemis runtime laboratory and range-backed archive adapter for development; production game installation remains disabled.
 
 - Recognize native Artemis PF8 installations during archive inspection and show the embedded revision when available. Installation remains disabled pending a validated browser runtime.

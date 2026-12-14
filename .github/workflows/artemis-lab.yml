@@ -29,13 +29,14 @@ jobs:
       - name: Build pinned reference runtime
         working-directory: artemis-reference
         run: |
+          cp -r ../experiments/artemis omniplay-lab
+          node omniplay-lab/prepare-trial.mjs
           npm ci
           npm run build:runtime
       - name: Verify OmniPlay's adapter against the actual reference runtime
         run: |
-          cp -r experiments/artemis artemis-reference/omniplay-lab
           cd artemis-reference
-          node --test tests/artemis-formats.test.mjs tests/artemis-execution.test.mjs omniplay-lab/mount.test.mjs
+          node --test tests/artemis-formats.test.mjs tests/artemis-execution.test.mjs omniplay-lab/mount.test.mjs omniplay-lab/trial.test.mjs
       - name: Bundle isolated browser laboratory
         working-directory: artemis-reference
         run: |

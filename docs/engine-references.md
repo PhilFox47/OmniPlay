@@ -42,3 +42,7 @@ No verified game support is implied by detection.
 ## Isolated runtime laboratory (0.2.1)
 
 See [the experiment](../experiments/artemis/README.md). A separate CI job builds the pinned reference and our browser host, exercising the real PF8 reader over HTTP ranges and refusing unknown executable profiles. The lab is not included in the production image; no changes to library storage or authorization. Revision 3067 still requires its own verified implementation profile.
+
+## Rev.3067 trial (0.2.2)
+
+[Static evidence](../experiments/artemis/rev3067-evidence.md) verifies boot metadata and D3D11 imports. A separate exact-hash, explicitly enabled candidate in the lab borrows unverified Rev.3083 x64 behavior for a disposable start test. Production remains blocked; no real-game acceptance yet.
