@@ -3,6 +3,7 @@
 ## Fork policy (takes precedence over inherited notes below)
 
 - Develop directly on `dev` during alpha. Do not create feature branches or pull requests unless requested. Never change `main` or publish a stable release without explicit direction.
+- Admins may override display titles and descriptions locally. Store overrides separately from recipe and installation identity, and retain them through updates. This takes precedence over the inherited curated-only policy.
 - OmniPlay is a multi-engine library. Ren'Py is the existing foundation, not a permanent requirement for new features. Keep beta labels until tests demonstrate support.
 - Preserve the Renplay database, save directories, build paths, API and configuration contracts for rollback. Never run two writers against the same library. Do not change the compatibility floor during alpha.
 - Usage reporting is disabled in OmniPlay. Never activate the inherited telemetry collector. Upstream catalog and engine downloads are intentional configurable dependencies, documented in `docs/omniplay-independence.md`.

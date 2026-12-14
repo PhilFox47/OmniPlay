@@ -157,6 +157,7 @@ export class Db {
     try {
       this.raw.prepare('DELETE FROM user_games WHERE game = ?').run(id)
       this.raw.prepare('DELETE FROM safe_games WHERE game = ?').run(id)
+      this.raw.prepare('DELETE FROM settings WHERE key = ?').run('omniplay:metadata:' + id)
       const removed = Number(this.raw.prepare('DELETE FROM games WHERE id = ?').run(id).changes) > 0
       this.raw.exec('COMMIT')
       return removed

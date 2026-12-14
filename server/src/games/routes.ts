@@ -5,6 +5,7 @@ import express, { Router, type Request } from 'express'
 import multer from 'multer'
 import { enqueueImport } from '../pipeline/import.js'
 import { toGame } from './game.js'
+import { editMetadata } from './metadata.js'
 import { parseJson, type GameRow, type GameSource } from '../db.js'
 import { exists, writeFileAtomic } from '../util/fsx.js'
 import { HttpError, cleanRelPath, safeJoin } from '../util/paths.js'
@@ -49,6 +50,13 @@ export function createGamesRouter(deps: Services): Router {
 
   router.get('/games/:id', async (req, res) => {
     res.json({ game: await toGame(get(req), deps) })
+  })
+
+  /** Shared display overrides. Management routes are admin-only by default. */
+  router.put('/games/:id/metadata', async (req, res) => {
+    const g = get(req)
+    editMetadata(db, g.id, req.body)
+    res.json({ game: await toGame(g, deps) })
   })
 
   /** Uninstalls (files go, saves and mods stay); `forget=1` also removes the library entry. */

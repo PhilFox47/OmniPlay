@@ -93,6 +93,28 @@ describe('HTTP API', () => {
     expect(res.body.games[0]).toMatchObject({ id: 'fixture-game', title: 'Fixture Game', status: 'installed', engine: '8.5.3', playUrl: '/g/fixture-game/b1/', screen: [1920, 1080] })
   })
 
+  it('edits display metadata without changing game identity and can restore automatic values', async () => {
+    const id = 'metadata-override'
+    app.db.insertGame({ id, title: 'Archive name', save_dir: 'original-save-dir', recipe_id: 'unknown-recipe' })
+    const url = '/api/games/' + id
+    try {
+      const edited = await request(app.app).put(url + '/metadata').send({ title: ' My Game ', summary: 'Line one\nLine two' }).expect(200)
+      expect(edited.body.game).toMatchObject({ id, title: 'My Game', summary: 'Line one\nLine two', saveDir: 'original-save-dir' })
+      expect(app.db.getGame(id)).toMatchObject({ title: 'Archive name', save_dir: 'original-save-dir', recipe_id: 'unknown-recipe' })
+      app.db.updateGame(id, { title: 'Reinstalled name' })
+      expect((await request(app.app).get(url).expect(200)).body.game.title).toBe('My Game')
+      expect((await request(app.app).get('/api/games').expect(200)).body.games.find((g: { id: string }) => g.id === id).summary).toBe('Line one\nLine two')
+      await request(app.app).put(url + '/metadata').send({ title: '   ', summary: 'Invalid' }).expect(400)
+      await request(app.app).put(url + '/metadata').send({ saveDir: 'bad' }).expect(400)
+      expect((await request(app.app).get(url).expect(200)).body.game.summary).toBe('Line one\nLine two')
+      const reset = await request(app.app).put(url + '/metadata').send({ title: null, summary: null }).expect(200)
+      expect(reset.body.game).toMatchObject({ title: 'Reinstalled name', summary: null, saveDir: 'original-save-dir' })
+      await request(app.app).put(url + '/metadata').send({ summary: '' }).expect(200)
+      expect((await request(app.app).get(url).expect(200)).body.game.summary).toBe('')
+    } finally { app.db.deleteGame(id) }
+    expect(app.db.getSetting('omniplay:metadata:' + id, null)).toBeNull()
+  })
+
   it('exposes catalog vocabulary, metadata and matched display versions', async () => {
     const recipe = { id: 'metadata-game', title: 'Metadata Game', engine: 'renpy', free: true, cover: { url: 'cover.png', sfw: true }, tags: ['sci-fi'], tagIds: ['sci-fi'], content: ['violence'], state: 'completed', summary: 'A journey through time.', releases: [
       { version: '0.9.24', status: 'playable', archives: [] },
@@ -112,6 +134,10 @@ describe('HTTP API', () => {
     expect(game).toMatchObject({ free: true, tags: ['sci-fi'], tagIds: ['sci-fi'], content: ['violence'], state: 'completed', summary: recipe.summary, version: '0.9.23', detectedVersion: 'Ch4Up7Public', recipe: { status: 'verified' }, update: { version: '0.9.24' } })
     const legacy = (await request(app.app).get('/api/games/legacy-game').expect(200)).body.game
     expect(legacy).toMatchObject({ tags: ['romance'], tagIds: [], content: [], state: null, summary: null, version: '.510b', detectedVersion: '.510b', favoriteAt: null })
+    const edited = await request(app.app).put('/api/games/metadata-game/metadata').send({ title: 'Local title', summary: 'Local summary' }).expect(200)
+    expect(edited.body.game).toMatchObject({ title: 'Local title', summary: 'Local summary', recipe: { id: recipe.id }, tags: ['sci-fi'] })
+    const restored = await request(app.app).put('/api/games/metadata-game/metadata').send({ title: null, summary: null }).expect(200)
+    expect(restored.body.game).toMatchObject({ title: recipe.title, summary: recipe.summary })
     app.db.deleteGame('metadata-game')
     app.db.deleteGame('legacy-game')
   })

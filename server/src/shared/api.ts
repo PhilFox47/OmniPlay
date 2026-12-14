@@ -28,9 +28,16 @@ export interface JobsResponse {
   total: number
 }
 
+export interface GameMetadata {
+  title?: string
+  summary?: string
+}
+
 export interface Game {
   id: string
   title: string
+  /** Local overrides, independent of the catalog and installation identity. */
+  metadata?: GameMetadata
   developer: string | null
   tags: string[]
   tagIds: string[]

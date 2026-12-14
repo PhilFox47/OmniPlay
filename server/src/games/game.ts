@@ -18,6 +18,7 @@ import type { ProgressStore } from '../progress/store.js'
 import type { SaveStore } from '../saves/store.js'
 import type { Overlays } from './mods.js'
 import type { Game } from '../shared/api.js'
+import { gameMetadata } from './metadata.js'
 
 /** The parts a game's answer is made from. */
 export interface GameParts {
@@ -62,6 +63,7 @@ export async function toGame(game: GameRow, deps: GameParts): Promise<Game> {
   }
   const mods = await deps.overlays.summary(row.id)
   const recipe = row.recipe_id ? deps.catalog.recipe(row.recipe_id) : null
+  const metadata = gameMetadata(deps.db, row.id)
   const release = recipe ? installedRelease(recipe, row.version, source.archive) : null
   const update = recipe ? deps.catalog.update(recipe, row.version, source.archive) : null
   // Blurred: the game shows with its title and metadata, but no picture URL leaves the server.
@@ -73,15 +75,15 @@ export async function toGame(game: GameRow, deps: GameParts): Promise<Game> {
   }
   return {
     id: row.id,
-    // Title, developer, tags and cover come from the catalog. A game without a
-    // recipe shows the name it declares itself.
-    title: recipe?.title ?? row.title,
+    // Overrides change presentation only, not recipe matching or save identity.
+    title: metadata.title ?? recipe?.title ?? row.title,
+    ...(Object.keys(metadata).length ? { metadata } : {}),
     developer: recipe?.developer ?? null,
     tags: recipe?.tags ?? [],
     tagIds: recipe?.tagIds ?? [],
     content: recipe?.content ?? [],
     state: recipe?.state ?? null,
-    summary: recipe?.summary ?? null,
+    summary: metadata.summary ?? recipe?.summary ?? null,
     // A game without a recipe can be marked adult in the library, and its tile says so too.
     nsfw: recipe?.nsfw ?? row.adult === 1,
     free: recipe?.free,

@@ -34,7 +34,8 @@ const LARGER = {
 // 15779: logging non-2xx telemetry collector answers at info while keeping 2xx at debug.
 // Browser game entry detection and stale inspection cache regression coverage.
 // Fork telemetry defaults and shared settings regression coverage.
-const TEST_LINES = 15831
+// Local game metadata editing, identity preservation and authorization.
+const TEST_LINES = 15867
 const TEST_ROOM = 100
 
 const problems = []

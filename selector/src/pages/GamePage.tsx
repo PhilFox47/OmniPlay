@@ -20,6 +20,7 @@ import { api, del, post } from '../lib/api'
 import type { Game } from '@shared/api'
 import type { ArtKind } from '@shared/recipe'
 import ArtPicker from '../components/ArtPicker'
+import MetadataEditor from '../components/MetadataEditor'
 import { ago, capitalize, jobStage, pct } from '../lib/format'
 import { bytes } from '@shared/format'
 import { recipeLinks, playLink, popupClick } from '../lib/links'
@@ -53,9 +54,9 @@ export default function GamePage() {
   useRoom({ game: game ?? null, quiet: !game })
   // The app's titles: Renplay, or the game's name with it.
   useEffect(() => {
-    document.title = game ? `${game.title} · Renplay` : 'Renplay'
+    document.title = game ? `${game.title} · OmniPlay` : 'OmniPlay'
     return () => {
-      document.title = 'Renplay'
+      document.title = 'OmniPlay'
     }
   }, [game?.title])
 
@@ -89,7 +90,8 @@ export default function GamePage() {
   const body = (
     <>
       <GameTags game={game} vocabulary={catalog?.vocabulary ?? {}} />
-      {game.summary && <p className="sum">{game.summary}</p>}
+      {game.summary && <p className="sum" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{game.summary}</p>}
+      {admin && !staticDemo && <MetadataEditor key={game.id} game={game} />}
       {game.recipe?.continuesFrom.length ? <p className="small muted" style={{ marginTop: 10 }}>Continues from {game.recipe.continuesFrom.join(', ')}. The game finds those saves itself.</p> : null}
       {(credits.length > 0 || !noPicker) && (
         <div className="sepline xs muted" style={{ marginTop: 10, lineHeight: 1.6 }}>
@@ -155,7 +157,7 @@ export default function GamePage() {
 
   return (
     <div style={{ paddingBottom: 20 }}>
-      <Stage game={game} under={installed && !game.job && renpy && latest ? <Link className="link-q" to={playLink(gameId)} target={demoPlayTarget(embed)} onClick={() => travelToDoor(game, hidden)}>Start from the main menu</Link> : undefined} eyebrow={installed ? 'In your library' : game.status === 'installing' ? 'Installing' : 'Not installed'} back={{ to: '/', label: 'Library' }} meta={meta} body={body} actions={actions} actsRef={actsRef} />
+      <Stage game={game} showTextTitle={!!game.metadata?.title} under={installed && !game.job && renpy && latest ? <Link className="link-q" to={playLink(gameId)} target={demoPlayTarget(embed)} onClick={() => travelToDoor(game, hidden)}>Start from the main menu</Link> : undefined} eyebrow={installed ? 'In your library' : game.status === 'installing' ? 'Installing' : 'Not installed'} back={{ to: '/', label: 'Library' }} meta={meta} body={body} actions={actions} actsRef={actsRef} />
 
       <div style={{ marginTop: 32, marginBottom: 24 }}>
         <Tabs<Tab>
@@ -258,7 +260,7 @@ function Details({ game, section, onChangeArt }: { game: Game; section: 'details
   }
   const links = recipeLinks(game.recipe?.links)
   const recipeStatus = !game.recipe
-    ? 'Not in the catalog yet. Title and art come from the catalog once it has a recipe for this game.'
+    ? 'Not in the catalog yet. Your title and description overrides stay when a recipe is added.'
     : game.recipe.status === 'broken'
       ? 'This version does not work in Renplay.'
       : !game.recipe.status
@@ -269,7 +271,7 @@ function Details({ game, section, onChangeArt }: { game: Game; section: 'details
     <div className={section === 'details' ? 'grid2' : 'stack'}>
       {section === 'details' && <div className="stack">
         <Card title="About">
-          {game.summary && <p className="small muted-2" style={{ marginBottom: 12, lineHeight: 1.6 }}>{game.summary}</p>}
+          {game.summary && <p className="small muted-2" style={{ marginBottom: 12, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{game.summary}</p>}
           <div className="list tight">
             {game.developer && <Row label="Developer">{game.developer}</Row>}
             {game.state && <Row label="State">{stateLabel[game.state]}</Row>}

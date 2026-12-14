@@ -66,6 +66,7 @@ describe('accounts authentication and security', () => {
     expect((await request(a.app).get('/api/games/download-game').set('Cookie', admin)).body.game.canReinstall).toBe(true)
     await request(a.app).put('/api/system/downloads').set(site).set('Cookie', player).send({ keepDownloads: false }).expect(403)
     await request(a.app).delete('/api/games/download-game/download').set(site).set('Cookie', player).expect(403)
+    await request(a.app).put('/api/games/download-game/metadata').set(site).set('Cookie', player).send({ title: 'Denied' }).expect(403)
     await request(a.app).put('/api/system/downloads').set(site).set('Cookie', admin).send({ keepDownloads: 'false' }).expect(400)
     await request(a.app).put('/api/system/downloads').set(site).set('Cookie', admin).send({ keepDownloads: false }).expect(200)
     expect(a.db.getSetting('keep_downloads', true)).toBe(false)

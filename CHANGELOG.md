@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Admins can edit game titles and descriptions in the library, including catalog games, and restore automatic details without touching saves.
+
 - OmniPlay has its own app name, wordmark and project links. The original design and attribution are retained.
 
 - Usage reporting is disabled in OmniPlay on the server and in the player without changing shared Renplay telemetry settings.

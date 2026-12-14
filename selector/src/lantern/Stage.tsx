@@ -91,6 +91,7 @@ export default function Stage({
   back,
   actsRef,
   coverTo,
+  showTextTitle,
 }: {
   game: ArtGame & { id: string }
   eyebrow?: ReactNode
@@ -105,6 +106,7 @@ export default function Stage({
   actsRef?: React.RefObject<HTMLDivElement | null>
   /** The cover opens this game page. The page's buttons say the same, so keyboard and screen readers skip it. */
   coverTo?: string
+  showTextTitle?: boolean
 }) {
   const hidden = useHidden(game)
   const goBack = useGoBack()
@@ -142,7 +144,7 @@ export default function Stage({
           <div className="in-t" key={game.id}>
             {eyebrow && <p className="eyebrow">{eyebrow}</p>}
             {/* The poster or the banner already shows the title: the logo would draw it a third time, so only a screen reader gets it. */}
-            {!hidden && artCarriesTitle(game.art) ? <h1 className="sr-only">{game.title}</h1> : <TitleArt game={game} hidden={hidden} />}
+            {showTextTitle ? <h1 className="h1 xl" style={{ overflowWrap: 'anywhere' }}>{game.title}</h1> : !hidden && artCarriesTitle(game.art) ? <h1 className="sr-only">{game.title}</h1> : <TitleArt game={game} hidden={hidden} />}
             {meta && <div className="meta">{meta}</div>}
           </div>
         </div>
