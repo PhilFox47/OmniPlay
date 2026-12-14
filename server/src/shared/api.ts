@@ -240,7 +240,7 @@ export interface ArchiveInfo {
 }
 
 /** What made a game. Ren'Py is what Renplay is for, the others are recognized so a download says what it is. */
-export type Family = 'renpy' | 'html' | 'godot' | 'unity' | 'rpgmaker-rgss' | 'wolf' | 'kirikiri' | 'unreal' | 'gamemaker' | 'flash'
+export type Family = 'renpy' | 'html' | 'godot' | 'unity' | 'rpgmaker-rgss' | 'wolf' | 'kirikiri' | 'unreal' | 'gamemaker' | 'flash' | 'artemis'
 
 export interface EngineInfo {
   family: Family
@@ -257,6 +257,8 @@ export interface EngineInfo {
   root: string
   /** The file it starts from, relative to root (a page, a .pck). */
   entry?: string
+  /** SHA-256 of a native executable, when read in full during engine inspection. */
+  executableSha256?: string
   /** Game title found in its files. */
   title?: string
   installable: boolean

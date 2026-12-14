@@ -36,7 +36,8 @@ const LARGER = {
 // Fork telemetry defaults and shared settings regression coverage.
 // Local game metadata editing, identity preservation and authorization.
 // Fork build identity and access-matrix regression coverage.
-const TEST_LINES = 15880
+// Artemis PF8 recognition and blocked-import regression coverage.
+const TEST_LINES = 15915
 const TEST_ROOM = 100
 
 const problems = []

@@ -423,8 +423,8 @@ async function modsInfo(deps: ImportDeps, id: string): Promise<BuildInfo['mods']
 
 // ---- Archive inspection (fast, no extraction) ------------------------------
 
-/** Bump when inspectArchive learns to find more. 2: Ren'Py 7 versions. 3: other engines. 4: browser game start pages. */
-export const INSPECT_VERSION = 4
+/** Bump when inspectArchive learns to find more. 2: Ren'Py 7 versions. 3: other engines. 4: browser game start pages. 5: Artemis PF8 recognition. */
+export const INSPECT_VERSION = 5
 
 /**
  * Reads metadata from a zip without extracting it. Script archives (.rpa) are

@@ -1,4 +1,5 @@
 import type { Readable } from 'node:stream'
+import { createHash } from 'node:crypto'
 import type { SourceEntry } from './archive.js'
 import { detectLayout, type Layout } from './project.js'
 import type { EngineInfo, Family } from '../shared/api.js'
@@ -87,6 +88,32 @@ export async function detectEngine(entries: SourceEntry[], layout: Layout | null
   const find = (re: RegExp) => files.find((e) => re.test(e.path))
   // Shallowest first: the game's own files, not a bundled sample.
   const all = (re: RegExp) => files.filter((e) => re.test(e.path)).sort((a, b) => a.path.split('/').length - b.path.split('/').length)
+
+  // Artemis: recognize the actual PF8 signature, not just an extension.
+  // Read only a bounded executable, never launch native code or unpack game resources.
+  for (const pack of all(/\.pfs$/i)) {
+    if ((await head(pack, 3)).toString('ascii') !== 'pf8') continue
+    const root = dirOf(pack.path)
+    const stem = baseOf(pack.path).slice(0, -4)
+    const exe = files.find((e) => e.path.toLowerCase() === (root + stem + '.exe').toLowerCase())
+    let version: string | undefined
+    let executableSha256: string | undefined
+    if (exe && exe.size <= 16 * 1024 * 1024) {
+      const bytes = await head(exe, exe.size)
+      if (bytes.length === exe.size && bytes.subarray(0, 2).toString('ascii') === 'MZ') {
+        executableSha256 = createHash('sha256').update(bytes).digest('hex')
+        version = bytes.toString('latin1').match(/Artemis Engine Rev\.\s*(\d{3,8})\b/i)?.[1]
+          ?? bytes.toString('utf16le').match(/Artemis Engine Rev\.\s*(\d{3,8})\b/i)?.[1]
+      }
+    }
+    const label = version ? `Artemis Rev.${version}` : 'Artemis (PF8)'
+    return info('artemis', root, {
+      kind: 'artemis-pf8', label, version, title: nameFromFile(stem), executableSha256,
+      entry: exe ? baseOf(exe.path) : undefined,
+      reason: !exe ? 'The PF8 archive is missing its matching Windows executable.'
+        : 'OmniPlay recognizes Artemis. The experimental browser runtime is not available yet.',
+    })
+  }
 
   // Godot: a .pck next to the program (the PC export), or a web export.
   const pck = all(/\.pck$/i)[0]

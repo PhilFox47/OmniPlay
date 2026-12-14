@@ -30,4 +30,11 @@ These are technical references, not dependencies automatically fetched at runtim
 5. Keep the imported game isolated from the app's account APIs. Verify desktop and mobile browsers, input, audio, video, save/load, offline behavior and a safe return to the existing Renplay installation.
 6. Only mark an engine playable after the runtime and these acceptance checks pass. Use synthetic or freely redistributable fixtures in public CI.
 
-No runtime integration or verified game support is implied by this reference document.
+## Pilot implementation status (0.2.0)
+
+- Archive inspection recognizes base PF8 archives, resolves a same-stem executable, reads its embedded revision and computes its SHA-256 if the executable is at most 16 MiB. It neither executes the binary nor reads entire resource archives. Inspection caches are refreshed with version 5.
+- Native Artemis imports are explicitly refused while the runtime is missing. No database or save migration is needed. No upstream runtime has been bundled yet.
+- The first local test installation reports Artemis Rev.3067 (x64, July 2022), PF8, executable SHA-256 `7e777ababac64bf6ac8f7c1dc26d9d5776918312ec5441e0b88d596453f50dda`. The reviewed VN Web Engine revision registry does not contain this hash or revision. Rev.3083 x64 is a candidate for comparison, not a compatible replacement. Do not register an unsupported executable as a different revision.
+- Next runtime milestone: select a licensed, pinned runtime, validate it on a supported test installation, then wire its byte source and native save storage to OmniPlay's sandbox and existing user-scoped synchronization. Validate Rev.3067 independently before offering it as playable.
+
+No verified game support is implied by detection.

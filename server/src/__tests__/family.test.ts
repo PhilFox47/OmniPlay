@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -60,6 +61,16 @@ describe('engine detection', () => {
     expect(construct).toMatchObject({ kind: 'construct-3', title: 'Platformer', entry: 'index.html', installable: true })
     const incomplete = await detect({ 'Game/js/rmmz_core.js': '', 'README.html': '<title>Manual</title>' })
     expect(incomplete).toMatchObject({ kind: 'rpgmaker-mz', installable: false, reason: 'The game is missing its index.html start page.' })
+  })
+
+  it('identifies Artemis PF8 and reads its native revision without running an executable', async () => {
+    const exe = Buffer.from('MZ\\0**** Artemis Engine Rev.3067 ****\\0')
+    const e = await detect({ 'Visual Novel/Game.pfs': 'pf8fixture', 'Visual Novel/Game.pfs.010': 'pf8more', 'Visual Novel/GAME.EXE': exe, 'Visual Novel/manual/index.html': '<title>Manual</title>' })
+    expect(e).toMatchObject({ family: 'artemis', kind: 'artemis-pf8', root: 'Visual Novel/', entry: 'GAME.EXE', title: 'Game', version: '3067', label: 'Artemis Rev.3067', installable: false, executableSha256: createHash('sha256').update(exe).digest('hex') })
+    expect(e?.reason).toContain('runtime is not available')
+    expect(await detect({ 'Game.pfs': 'not-pf8', 'index.html': '<title>Page</title>' })).toMatchObject({ family: 'html' })
+    expect(await detect({ 'Game.pfs': 'pf8fixture' })).toMatchObject({ family: 'artemis', installable: false, reason: expect.stringContaining('missing') })
+    expect(await detect({ 'Game.pfs': 'pf8fixture', 'Game.exe': 'MZunknown' })).toMatchObject({ family: 'artemis', label: 'Artemis (PF8)', installable: false })
   })
 
   it('reads the Godot version from the pack and warns about native plugins', async () => {

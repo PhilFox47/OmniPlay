@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Recognize native Artemis PF8 installations during archive inspection and show the embedded revision when available. Installation remains disabled pending a validated browser runtime.
+
 - Show the independent OmniPlay version and exact build revision in the footer, sign-in screen and About. Development images automatically receive a unique build number.
 
 - Admins can edit game titles and descriptions in the library, including catalog games, and restore automatic details without touching saves.
