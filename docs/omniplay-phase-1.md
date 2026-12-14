@@ -6,6 +6,8 @@ OmniPlay extends Renplay into a self-hosted library for multiple engines. Games 
 
 The fork already detects Ren'Py, RPG Maker MV and MZ, Twine, TyranoScript, Construct, and some Unity and Godot web exports. HTML games share the asset pack and sandboxed player. The existing runtime synchronizes localStorage and IndexedDB through the player. Ren'Py 7 currently uses the Ren'Py 8 runtime by default. A recognized engine is not necessarily a playable one.
 
+See [Engine integration references](engine-references.md) for WVN, VN Web Engine and the experimental Artemis pilot.
+
 ## Phase 1 milestones
 
 - [ ] Verify ordinary archives install and play for RPG Maker MV and MZ, Twine, TyranoScript, and plain HTML.
