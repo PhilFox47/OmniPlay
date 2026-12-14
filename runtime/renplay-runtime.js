@@ -1604,7 +1604,7 @@
     window.atExit = function () {
       flush(4000).then(function () {
         if (inFrame && !(errors && errors.exited())) post('exited')
-        else if (origAtExit) origAtExit()
+        else if (!inFrame && origAtExit) origAtExit()
       })
     }
 

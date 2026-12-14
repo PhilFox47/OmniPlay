@@ -36,7 +36,7 @@ describe('the runtime both kinds of game share', () => {
     const source = readFileSync(new URL('../../../runtime/renplay-legacy-errors.js', import.meta.url), 'utf-8')
     const p = page()
     Object.assign(p.window, { inFrame: true, post: (type: string, data: object) => p.sent.push({ type, ...data }), console: { error() {} } })
-    runInNewContext(source + "\\nvar m = {}; var errors = legacyErrors(m); m.printErr('ImportError: sets'); errors.exited();", p.window)
+    runInNewContext(source + "\nvar m = {}; var errors = legacyErrors(m); m.printErr('ImportError: sets'); errors.exited();", p.window)
     expect(p.sent).toEqual([{ type: 'error', message: expect.stringContaining('ImportError: sets') }])
   })
 
