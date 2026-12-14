@@ -211,6 +211,19 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
     } finally {
       await Promise.allSettled([assets.close(), zipPack.close()])
     }
+    const rootFiles = new Map<string, Buffer>()
+    let rootBytes = 0
+    for (const e of src.entries) {
+      if (!e.path.startsWith(layout.root)) continue
+      const rel = e.path.slice(layout.root.length)
+      // Preserve game-owned character resources, never arbitrary PC executables or engine files.
+      if (!/^characters\/[a-zA-Z0-9_-]+\.chr$/.test(rel) || rootFiles.has(rel)) continue
+      if (e.size > 8 << 20 || rootBytes + e.size > 32 << 20) throw new Error('Character resources exceed the supported size')
+      const data = await readAll(await e.open(), 8 << 20)
+      rootBytes += data.length
+      rootFiles.set(rel, data)
+    }
+    if (rootFiles.size) ctx.log(`Preserving ${rootFiles.size} character resources in the game root`)
     src.close()
     src = null
     await rm(join(staging, 'progressive_download.txt'), { force: true })
@@ -234,19 +247,6 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
 
     // 7. game.zip.
     ctx.progress('Packing game.zip', 0)
-    const rootFiles = new Map<string, Buffer>()
-    let rootBytes = 0
-    for (const e of src.entries) {
-      if (!e.path.startsWith(layout.root)) continue
-      const rel = e.path.slice(layout.root.length)
-      // Preserve game-owned character resources, never arbitrary PC executables or engine files.
-      if (!/^characters\/[a-zA-Z0-9_-]+\.chr$/.test(rel) || rootFiles.has(rel)) continue
-      if (e.size > 8 << 20 || rootBytes + e.size > 32 << 20) throw new Error('Character resources exceed the supported size')
-      const data = await readAll(await e.open(), 8 << 20)
-      rootBytes += data.length
-      rootFiles.set(rel, data)
-    }
-    if (rootFiles.size) ctx.log(`Preserving ${rootFiles.size} character resources in the game root`)
     const asm = await assemble({
       dir: staging,
       renpyZip: await engines.projectZip(engine, engineDir),
