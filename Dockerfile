@@ -1,4 +1,14 @@
 # syntax=docker/dockerfile:1.7
+FROM node:24-bookworm AS artemis
+WORKDIR /reference
+RUN git init && git remote add origin https://github.com/SirOlaf/vn-web-engine.git \
+ && git fetch --depth 1 origin ded893567114df9af37e26a7c4ef00bfba1b8ef0 \
+ && git checkout --detach FETCH_HEAD
+COPY experiments/artemis/ /reference/omniplay-lab/
+RUN node omniplay-lab/prepare-trial.mjs && npm ci --no-audit --no-fund && npm run build:runtime \
+ && node --test tests/artemis-formats.test.mjs tests/artemis-execution.test.mjs omniplay-lab/mount.test.mjs omniplay-lab/trial.test.mjs \
+ && node omniplay-lab/prepare-integrated.mjs
+
 FROM node:24-trixie-slim AS build
 WORKDIR /src
 
@@ -48,6 +58,7 @@ LABEL org.opencontainers.image.revision=$OMNIPLAY_REVISION
 COPY server/catalog.json /app/server/catalog.json
 COPY LICENSE /app/LICENSE
 COPY runtime /app/runtime
+COPY --from=artemis /reference/omniplay-integrated /app/artemis-runtime
 # The image keeps its own files in /app/deploy, where they have always been.
 COPY image/nginx.conf.template image/entrypoint.sh /app/deploy/
 RUN chmod +x /app/deploy/entrypoint.sh

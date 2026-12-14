@@ -37,7 +37,8 @@ const LARGER = {
 // Local game metadata editing, identity preservation and authorization.
 // Fork build identity and access-matrix regression coverage.
 // Artemis PF8 recognition and blocked-import regression coverage.
-const TEST_LINES = 15915
+// Experimental native resource isolation regression coverage.
+const TEST_LINES = 15952
 const TEST_ROOM = 100
 
 const problems = []

@@ -23,8 +23,8 @@ export function cx(...c: Array<string | false | null | undefined>): string {
 export function BetaBadge({ engine }: { engine?: string | null }) {
   if (!engine || engine === 'renpy') return null
   return (
-    <span className="inline-flex shrink-0" title="Renplay plays games of engines other than Ren’Py as a beta: they work, with fewer features.">
-      <TagPill tone="vio">Beta</TagPill>
+    <span className="inline-flex shrink-0" title={engine === 'artemis' ? 'Unverified Artemis runtime. Trial saves are discarded.' : 'OmniPlay plays other engines as a beta, with fewer features.'}>
+      <TagPill tone="vio">{engine === 'artemis' ? 'Experimental' : 'Beta'}</TagPill>
     </span>
   )
 }

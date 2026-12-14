@@ -67,7 +67,7 @@ describe('engine detection', () => {
     const exe = Buffer.from('MZ\\0**** Artemis Engine Rev.3067 ****\\0')
     const e = await detect({ 'Visual Novel/Game.pfs': 'pf8fixture', 'Visual Novel/Game.pfs.010': 'pf8more', 'Visual Novel/GAME.EXE': exe, 'Visual Novel/manual/index.html': '<title>Manual</title>' })
     expect(e).toMatchObject({ family: 'artemis', kind: 'artemis-pf8', root: 'Visual Novel/', entry: 'GAME.EXE', title: 'Game', version: '3067', label: 'Artemis Rev.3067', installable: false, executableSha256: createHash('sha256').update(exe).digest('hex') })
-    expect(e?.reason).toContain('runtime is not available')
+    expect(e?.reason).toContain('no available experimental browser runtime')
     expect(await detect({ 'Game.pfs': 'not-pf8', 'index.html': '<title>Page</title>' })).toMatchObject({ family: 'html' })
     expect(await detect({ 'Game.pfs': 'pf8fixture' })).toMatchObject({ family: 'artemis', installable: false, reason: expect.stringContaining('missing') })
     expect(await detect({ 'Game.pfs': 'pf8fixture', 'Game.exe': 'MZunknown' })).toMatchObject({ family: 'artemis', label: 'Artemis (PF8)', installable: false })

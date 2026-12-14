@@ -2,6 +2,7 @@ import type { Readable } from 'node:stream'
 import { createHash } from 'node:crypto'
 import type { SourceEntry } from './archive.js'
 import { detectLayout, type Layout } from './project.js'
+import { ARTEMIS_ENTRY, artemisAvailable } from './artemis.js'
 import type { EngineInfo, Family } from '../shared/api.js'
 
 /**
@@ -107,11 +108,13 @@ export async function detectEngine(entries: SourceEntry[], layout: Layout | null
       }
     }
     const label = version ? `Artemis Rev.${version}` : 'Artemis (PF8)'
+    const installable = artemisAvailable(executableSha256)
     return info('artemis', root, {
-      kind: 'artemis-pf8', label, version, title: nameFromFile(stem), executableSha256,
-      entry: exe ? baseOf(exe.path) : undefined,
-      reason: !exe ? 'The PF8 archive is missing its matching Windows executable.'
-        : 'OmniPlay recognizes Artemis. The experimental browser runtime is not available yet.',
+      kind: 'artemis-pf8', label, version, title: nameFromFile(stem), executableSha256, installable,
+      entry: installable ? ARTEMIS_ENTRY : exe ? baseOf(exe.path) : undefined,
+      warnings: installable ? ['Experimental Artemis trial. Saves are temporary and discarded on exit.'] : [],
+      reason: installable ? undefined : !exe ? 'The PF8 archive is missing its matching Windows executable.'
+        : 'This Artemis executable has no available experimental browser runtime.',
     })
   }
 

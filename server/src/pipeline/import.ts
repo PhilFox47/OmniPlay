@@ -22,6 +22,7 @@ import { DEFAULT_PROGRESSIVE_RULES, buildRules, excluder, parseRules } from './p
 import { detectEngine } from './family.js'
 import type { ArchiveInfo, EngineInfo } from '../shared/api.js'
 import { extractHtml, storyId, versionFromName } from './html.js'
+import { artemisSaveDir, packArtemis } from './artemis.js'
 import { detectLayout, extractProject } from './project.js'
 import { readRpaIndex, splitRpa } from './rpa.js'
 
@@ -70,7 +71,8 @@ export function existingGame(db: Db, game: string | undefined, recipeId: string 
 export async function runImport(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise<unknown> {
   const result = await install(ctx, deps)
   // After install() closed the archive: on NFS, deleting an open file leaves a hidden copy behind.
-  await deleteSource(ctx, deps)
+  // Keep the original archive for experimental native-engine reinstalls and rollback.
+  if (!(result && typeof result === 'object' && 'family' in result && result.family === 'artemis')) await deleteSource(ctx, deps)
   return result
 }
 
@@ -136,6 +138,10 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
     const layout = detectLayout(src.entries)
     if (!layout) {
       const other = await detectEngine(src.entries, null)
+      if (other?.family === 'artemis' && other.installable && other.entry) {
+        if (content.hidesRecipe(true)) throw new Error('This experimental game is hidden by the content settings.')
+        return await installHtml(ctx, deps, { src, engine: other, source, match: null, settings: {}, work, archiveName: basename(archivePath) })
+      }
       // HTML games and Unity and Godot web builds are web pages already: same path.
       if ((other?.family === 'html' || other?.kind === 'unity-webgl' || other?.kind === 'godot-web') && other.installable && other.entry) {
         return await installHtml(ctx, deps, { src, engine: other, source, match, settings, work, archiveName: basename(archivePath) })
@@ -344,7 +350,8 @@ async function installHtml(
   const pack = new PackWriter(join(staging, 'assets.pack'))
   let s
   try {
-    s = await extractHtml(o.src, engine.root, pack, policy, imageConcurrency(cfg.imageConcurrency), ctx, excluder(settings.exclude))
+    s = engine.family === 'artemis' ? await packArtemis(o.src, engine, pack, ctx)
+      : await extractHtml(o.src, engine.root, pack, policy, imageConcurrency(cfg.imageConcurrency), ctx, excluder(settings.exclude))
   } finally {
     await pack.close()
   }
@@ -362,8 +369,9 @@ async function installHtml(
   // must not change the save folder or create a second game on reinstall.
   const legacyTitle = /^(rpgmaker-|construct-|tyrano$)/.test(engine.kind ?? '')
     ? match?.recipe.title ?? o.archiveName.replace(/\.[^.]+$/, '') : engine.title ?? title
-  const saveDir = match?.recipe.saveDir ?? storyId(legacyTitle)
+  const saveDir = engine.family === 'artemis' ? artemisSaveDir(engine) : match?.recipe.saveDir ?? storyId(legacyTitle)
   const existing = existingGame(db, p.game, match?.recipe.id, saveDir)
+  if (existing && (engine.family === 'artemis' || existing.family === 'artemis') && (existing.family !== engine.family || existing.save_dir !== saveDir)) throw new HttpError(409, 'Cannot replace another engine or trial identity')
   if (p.game && !existing) throw new HttpError(404, `Game ${p.game} not found`)
   const id = existing?.id ?? (match && !db.getGame(match.recipe.id) ? match.recipe.id : builds.uniqueId(title))
   if (!isSlug(id)) throw new Error(`Invalid game id ${id}`)
@@ -394,7 +402,7 @@ async function installHtml(
   const row: Partial<GameRow> = {
     status: 'installed',
     recipe_id: recipeId,
-    adult: deps.catalog.adultFlag(recipeId, existing?.adult ?? 0),
+    adult: engine.family === 'artemis' ? 1 : deps.catalog.adultFlag(recipeId, existing?.adult ?? 0),
     version: version ?? '',
     renpy_version: engine.version ?? '',
     engine: '',
@@ -423,8 +431,8 @@ async function modsInfo(deps: ImportDeps, id: string): Promise<BuildInfo['mods']
 
 // ---- Archive inspection (fast, no extraction) ------------------------------
 
-/** Bump when inspectArchive learns to find more. 2: Ren'Py 7 versions. 3: other engines. 4: browser game start pages. 5: Artemis PF8 recognition. */
-export const INSPECT_VERSION = 5
+/** Bump when inspectArchive learns to find more. 2: Ren'Py 7 versions. 3: other engines. 4: browser game start pages. 5: Artemis PF8 recognition. 6: experimental Artemis import. */
+export const INSPECT_VERSION = 6
 
 /**
  * Reads metadata from a zip without extracting it. Script archives (.rpa) are
@@ -440,6 +448,7 @@ export async function inspectArchive(path: string): Promise<ArchiveInfo> {
     const engine = await detectEngine(src.entries, layout)
     const info: ArchiveInfo = { type, layout: layout?.kind ?? null, files: src.entries.length, engine: engine ?? undefined, v: INSPECT_VERSION }
     if (engine && engine.family !== 'renpy') info.title = engine.title
+    if (engine?.family === 'artemis' && engine.installable) info.saveDir = artemisSaveDir(engine)
     if (!layout || layout.kind === 'web') return info
     const root = layout.root
     const byPath = new Map(src.entries.map((e) => [e.path, e]))

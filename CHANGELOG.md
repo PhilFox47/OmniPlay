@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Include the experimental Artemis player in the OmniPlay image and enable installation for the exact Rev.3067 trial identity. Preserve original archives and discard trial saves on exit.
+
 - Expose byte-range response headers to sandboxed browser engines so their archive readers can validate partial resource downloads.
 
 - Add an opt-in, exact-hash Rev.3067 candidate to the Artemis laboratory using verified boot metadata and disposable test saves. Production compatibility remains unverified.

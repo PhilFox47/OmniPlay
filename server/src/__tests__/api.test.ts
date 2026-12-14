@@ -74,7 +74,7 @@ describe('HTTP API', () => {
       const list = async () => (await request(app.app).get('/api/archives').expect(200)).body.archives.find((a: { path: string }) => a.path === name)
       expect((await list()).info).toBeNull()
       const inspected = await request(app.app).post('/api/archives/inspect').send({ path: name }).expect(200)
-      expect(inspected.body.info).toMatchObject({ v: 5, title: 'Quest', engine: { kind: 'rpgmaker-mv', entry: 'Index.HTM', installable: true } })
+      expect(inspected.body.info).toMatchObject({ v: 6, title: 'Quest', engine: { kind: 'rpgmaker-mv', entry: 'Index.HTM', installable: true } })
       expect((await list()).info).toEqual(inspected.body.info)
       app.db.insertGame({ id: 'phase-one-rpg', title: 'Old name', save_dir: 'phase-one-rpg', family: 'html' })
       const ctx = { id: 'phase-one-install', params: { source: { kind: 'archive' as const, path: name } }, signal: new AbortController().signal, progress() {}, log() {}, checkAbort() {} }
@@ -97,7 +97,7 @@ describe('HTTP API', () => {
     writeFileSync(path, await zipBuffer({ 'Novel/Story.pfs': 'pf8fixture', 'Novel/Story.exe': 'MZ Artemis Engine Rev.3067' }))
     try {
       const result = await request(app.app).post('/api/archives/inspect').send({ path: name }).expect(200)
-      expect(result.body.info).toMatchObject({ v: 5, title: 'Story', engine: { family: 'artemis', version: '3067', installable: false } })
+      expect(result.body.info).toMatchObject({ v: 6, title: 'Story', engine: { family: 'artemis', version: '3067', installable: false } })
       const ctx = { id: 'artemis-rejected', params: { source: { kind: 'archive' as const, path: name } }, signal: new AbortController().signal, progress() {}, log() {}, checkAbort() {} }
       await expect(runImport(ctx, app.services)).rejects.toThrow('Artemis Rev.3067')
       expect(app.db.allGames().some((g) => g.family === 'artemis')).toBe(false)

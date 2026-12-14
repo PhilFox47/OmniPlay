@@ -123,6 +123,7 @@ export function createPlayRouter(s: Services): Router {
     // Sandboxed byte sources must verify that a range response matches the requested archive slice.
     res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Accept-Ranges')
     res.setHeader('X-Content-Type-Options', 'nosniff')
+    if (installed?.family === 'artemis') res.setHeader('Referrer-Policy', 'no-referrer')
     if (installed && isWebGame(installed)) {
       // Sandbox every pack response, independent of MIME, suffixes or browser sniffing.
       // This follows direct navigations, secondary pages and popups too.
@@ -173,6 +174,11 @@ export function createPlayRouter(s: Services): Router {
    * localStorage put first in <head>, before any of the game's scripts.
    */
   async function htmlPage(page: string, game: GameRow): Promise<string> {
+    // The trial host uses memory-only saves and its own player bridge. Do not initialize HTML storage.
+    if (game.family === 'artemis') {
+      const config = JSON.stringify({ userId: viewer()?.user.id ?? 1 })
+      return page.replace('<head>', `<head><script>window.__renplay=${config};</script>`)
+    }
     const stored = async (name: string): Promise<Record<string, unknown> | null> => {
       if (!game.save_dir) return null
       try {
