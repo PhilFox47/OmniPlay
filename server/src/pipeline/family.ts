@@ -16,6 +16,7 @@ const NOT_YET = 'Renplay recognizes it, but cannot install it yet.'
 
 /** Reads the start of an entry without the rest (works for compressed entries too). */
 async function head(e: SourceEntry, n: number): Promise<Buffer> {
+  if (n <= 0) return Buffer.alloc(0)
   const s: Readable = await e.open(e.seekable ? { start: 0, end: Math.min(e.size, n) } : undefined)
   const chunks: Buffer[] = []
   let got = 0
@@ -66,7 +67,8 @@ const htmlTitle = (html: string) => html.match(/<title>([^<]{1,200})<\/title>/i)
 /** Browser-ready engines ship a page alongside their engine scripts. Keep the
  * actual path, since the archive and the asset pack are case-sensitive. */
 async function browserGame(files: SourceEntry[], root: string, details: Partial<EngineInfo> & { label: string }): Promise<EngineInfo> {
-  const page = files.find((e) => dirOf(e.path) === root && /^index\.html?$/i.test(baseOf(e.path)))
+  const pages = files.filter((e) => dirOf(e.path) === root && /^index\.html?$/i.test(baseOf(e.path)))
+  const page = pages.find((e) => baseOf(e.path) === 'index.html') ?? pages[0]
   if (!page) return info('html', root, { ...details, installable: false, reason: 'The game is missing its index.html start page.' })
   const html = (await head(page, Math.min(page.size, 1 << 20))).toString('utf-8')
   return info('html', root, { ...details, entry: baseOf(page.path), title: htmlTitle(html) })

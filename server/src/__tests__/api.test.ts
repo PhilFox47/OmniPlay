@@ -75,9 +75,16 @@ describe('HTTP API', () => {
       const inspected = await request(app.app).post('/api/archives/inspect').send({ path: name }).expect(200)
       expect(inspected.body.info).toMatchObject({ v: 4, title: 'Quest', engine: { kind: 'rpgmaker-mv', entry: 'Index.HTM', installable: true } })
       expect((await list()).info).toEqual(inspected.body.info)
+      app.db.insertGame({ id: 'phase-one-rpg', title: 'Old name', save_dir: 'phase-one-rpg', family: 'html' })
+      const ctx = { id: 'phase-one-install', params: { source: { kind: 'archive' as const, path: name } }, signal: new AbortController().signal, progress() {}, log() {}, checkAbort() {} }
+      await runImport(ctx, app.services)
+      expect(app.db.getGame('phase-one-rpg')).toMatchObject({ status: 'installed', entry: 'Index.HTM', save_dir: 'phase-one-rpg' })
+      expect(app.db.allGames().filter((g) => g.save_dir === 'phase-one-rpg')).toHaveLength(1)
     } finally {
-      rmSync(path)
+      rmSync(path, { force: true })
       app.db.deleteArchive(name)
+      app.db.deleteGame('phase-one-rpg')
+      rmSync(app.builds.gameDir('phase-one-rpg'), { recursive: true, force: true })
     }
   })
 

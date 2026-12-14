@@ -358,7 +358,11 @@ async function installHtml(
   const title = match?.recipe.title ?? engine.title ?? o.archiveName.replace(/\.[^.]+$/, '')
   const version = match?.release?.version ?? versionFromName(o.archiveName)
   // Where the story keeps its saves: SugarCube uses its title's slug.
-  const saveDir = match?.recipe.saveDir ?? storyId(engine.title ?? title)
+  // These engines previously used the recipe title or archive name. Discovering a page title
+  // must not change the save folder or create a second game on reinstall.
+  const legacyTitle = /^(rpgmaker-|construct-|tyrano$)/.test(engine.kind ?? '')
+    ? match?.recipe.title ?? o.archiveName.replace(/\.[^.]+$/, '') : engine.title ?? title
+  const saveDir = match?.recipe.saveDir ?? storyId(legacyTitle)
   const existing = existingGame(db, p.game, match?.recipe.id, saveDir)
   if (p.game && !existing) throw new HttpError(404, `Game ${p.game} not found`)
   const id = existing?.id ?? (match && !db.getGame(match.recipe.id) ? match.recipe.id : builds.uniqueId(title))
@@ -419,7 +423,7 @@ async function modsInfo(deps: ImportDeps, id: string): Promise<BuildInfo['mods']
 
 // ---- Archive inspection (fast, no extraction) ------------------------------
 
-/** Bump when inspectArchive learns to find more. 2: Ren'Py 7 versions. 3: other engines. */
+/** Bump when inspectArchive learns to find more. 2: Ren'Py 7 versions. 3: other engines. 4: browser game start pages. */
 export const INSPECT_VERSION = 4
 
 /**
