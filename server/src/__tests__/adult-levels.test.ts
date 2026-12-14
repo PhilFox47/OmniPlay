@@ -280,7 +280,7 @@ describe('the levels on every route', () => {
     ['GET /art/:file', 'game'], ['GET /games/:id/art', 'game'], ['PUT /games/:id/art', 'game'], ['DELETE /games/:id/art', 'game'], ['POST /games/:id/art/upload', 'game'],
     ['GET /games/:id/files', 'game'], ['GET /games/:id/files/raw', 'game'], ['PUT /games/:id/files/raw', 'game'], ['DELETE /games/:id/files/raw', 'game'],
     ['POST /games/:id/files/revert', 'game'], ['POST /games/:id/files/upload', 'game'], ['POST /games/:id/files/apply', 'game'], ['POST /games/:id/files/reset', 'game'],
-    ['GET /games', 'list'], ['GET /games/:id', 'game'], ['PUT /games/:id/favorite', 'game'], ['POST /games/:id/play-time', 'game'],
+    ['GET /games', 'list'], ['GET /games/:id', 'game'], ['PUT /games/:id/metadata', 'game'], ['PUT /games/:id/favorite', 'game'], ['POST /games/:id/play-time', 'game'],
     ['POST /games/:id/played', 'game'], ['DELETE /games/:id', 'game'], ['DELETE /games/:id/download', 'game'], ['POST /games/:id/reinstall', 'game'],
     ['PUT /games/:id/cache', 'game'], ['GET /games/:id/recipe', 'game'], ['POST /games/:id/walkthroughs', 'game'], ['PUT /games/:id/walkthroughs/:file', 'game'], ['DELETE /games/:id/walkthroughs/:file', 'game'], ['DELETE /games/:id/art/uploads/:upload', 'game'],
     ['GET /archives', 'list'], ['POST /archives/inspect', 'tool'], ['POST /archives/hash', 'tool'], ['DELETE /archives', 'tool'],
@@ -365,6 +365,7 @@ describe('the levels on every route', () => {
     for (const path of reads) await request(app.app).get(path).expect(200)
     const writes: Array<[method: string, path: string, body?: unknown, raw?: 'raw']> = [
       ['put', '/api/games/adult/favorite', { on: true }], ['put', '/api/games/adult/status', { status: 'finished' }],
+      ['put', '/api/games/adult/metadata', { title: null, summary: null }],
       ['post', '/api/games/adult/played'], ['post', '/api/games/adult/play-time', { seconds: 5 }],
       ['put', '/api/games/adult/cache?name=bytecode-8.rpyb&build=b1', undefined, 'raw'],
       ['post', '/api/saves/adult/save-dir', { saveDir: 'adult-1' }],
@@ -447,6 +448,7 @@ describe('the levels on every route', () => {
     const gone: Array<[string, string, unknown?]> = [
       ['get', '/api/games/adult'], ['get', '/api/games/adult/recipe'],
       ['put', '/api/games/adult/favorite', { on: true }], ['put', '/api/games/adult/status', { status: 'finished' }],
+      ['put', '/api/games/adult/metadata', { title: 'Denied' }],
       ['post', '/api/games/adult/played'], ['post', '/api/games/adult/play-time', { seconds: 5 }],
       ['put', '/api/games/adult/cache?name=bytecode-8.rpyb&build=b1'], ['delete', '/api/games/adult'],
       ['delete', '/api/games/adult/download'], ['post', '/api/games/adult/reinstall'],
