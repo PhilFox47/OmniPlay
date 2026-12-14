@@ -47,7 +47,7 @@ export const ENGINE_FILES = {
 }
 const REQUIRED = Object.values(ENGINE_FILES)
 const LEGACY_FILES = ['index.html', 'index.js', 'index.wasm', 'pythonhome-data.js', 'pythonhome.data', 'pyapp-data.js', 'pyapp.data', 'renpy.zip']
-export const LEGACY_ENGINE = '7.8.7'
+const LEGACY_ENGINE = '7.8.7'
 const BUNDLED_LEGACY = fileURLToPath(new URL('../../legacy-engines/7.8.7/', import.meta.url))
 const legacy = (version: string) => version.startsWith('7.')
 const required = (version: string) => legacy(version) ? LEGACY_FILES : REQUIRED

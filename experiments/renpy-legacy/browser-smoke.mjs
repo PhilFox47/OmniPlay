@@ -1,0 +1,89 @@
+// Real packaged runtime, normal ZIP import, genuine Python 2 execution and server save roundtrip.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { chromium } from '../../server/node_modules/playwright/index.mjs'
+const { ZipFile } = createRequire(new URL('../../server/package.json', import.meta.url))('yazl')
+const image = process.argv[2] || 'omniplay:verify'
+const name = 'omni-legacy-' + process.pid
+const volumes = [name+'-data', name+'-games']
+const mounts = ['-v',volumes[0]+':/data','-v',volumes[1]+':/games']
+const docker = (...args) => execFileSync('docker',args,{encoding:'utf8',timeout:120000}).trim()
+let browser, base
+async function api(path, method='GET', body, raw=false) {
+  const res=await fetch(base+path,{method,headers:body===undefined?{}:{'content-type':raw?'application/octet-stream':'application/json'},body:body===undefined?undefined:raw?body:JSON.stringify(body)})
+  const data=await res.text()
+  assert.ok(res.ok,method+' '+path+' '+res.status+' '+data.slice(0,1000))
+  return JSON.parse(data)
+}
+async function fixture(major) {
+  const zip = new ZipFile()
+  const add=(path,body)=>zip.addBuffer(Buffer.from(body),'Fixture/'+path)
+  add('game/options.rpy','define config.name = "OmniPlay Legacy '+major+'"\ndefine config.save_directory = "OmniPlay-Legacy-'+major+'"\ndefine config.screen_width = 640\ndefine config.screen_height = 360\n')
+  add('game/script.rpy','init python:\n    import sys\n    assert sys.version_info[0] == 2\n    legacy_value = sum(xrange(4))\n    print "OMNIPLAY_LEGACY_OK"\nlabel main_menu:\n    return\nlabel start:\n    "Python 2 fixture."\n    $ renpy.pause(hard=True)\n    return\n')
+  add('renpy/vc_version.py',major===6?'vc_version = 4\n':"version = '7.4.11.2'\n")
+  if(major===6) {
+    add('renpy/__init__.py','version_tuple = (6, 99, 12, vc_version)\n')
+    add('lib/windows-i686/python27.dll','synthetic version marker; not executable')
+  }
+  zip.end()
+  const chunks=[]
+  for await(const chunk of zip.outputStream) chunks.push(chunk)
+  const data=Buffer.concat(chunks)
+  const upload=await api('/api/uploads','POST',{name:'legacy-'+major+'.zip',size:data.length})
+  await api('/api/uploads/'+upload.id+'?offset=0','PUT',data,true)
+  const done=await api('/api/uploads/'+upload.id+'/complete','POST',{})
+  const job=await api('/api/imports','POST',{source:done.path})
+  for(let i=0;i<180;i++){
+    const jobs=await api('/api/jobs')
+    const entry=jobs.jobs.find(j=>j.id===job.jobId)
+    if(entry && ['failed','error','cancelled'].includes(entry.status)) throw Error(JSON.stringify(entry))
+    const games=await api('/api/games')
+    const game=games.games.find(g=>g.title==='OmniPlay Legacy '+major)
+    if(game && game.engine==='7.8.7' && game.playUrl) return game
+    await sleep(1000)
+  }
+  throw Error('Legacy import did not complete: '+major)
+}
+async function execute(page, code) {
+  return page.evaluate(code=>Promise.race([window.renpy_exec(code),new Promise((_,reject)=>setTimeout(()=>reject(Error('Python bridge timeout')),60000))]),code)
+}
+async function open(game) {
+  const page=await browser.newPage()
+  page.on('pageerror',e=>console.error('Legacy browser:',e.message))
+  page.on('console',m=>{if(m.type()==='error')console.error(m.text())})
+  await page.goto(new URL(game.playUrl,base).href,{timeout:60000})
+  await page.waitForFunction(()=>typeof window.renpy_exec==='function'&&window.__renplayRuntime?.state.ready,{},{timeout:90000})
+  assert.deepEqual(await execute(page,'import sys\nresult = [sys.version_info[0], sum(xrange(4))]'),[2,6])
+  return page
+}
+try {
+  for(const volume of volumes) docker('volume','create',volume)
+  docker('run','--rm','--user','0:0',...mounts,'--entrypoint','sh',image,'-c','chown 1000:1000 /data /games')
+  docker('run','-d','--name',name,'--read-only','--tmpfs','/tmp:rw,mode=1777','-p','127.0.0.1::8080',...mounts,'-e','RENPLAY_AUTH=off','-e','RENPLAY_CATALOG_URLS=http://127.0.0.1:9/catalog','-e','RENPLAY_ENGINES_URL=http://127.0.0.1:9/engines',image)
+  base='http://127.0.0.1:'+docker('port',name,'8080/tcp').split(':').pop()
+  let online=false
+  for(let i=0;i<90;i++){try{online=(await fetch(base+'/api/games')).ok;if(online)break}catch{}await sleep(1000)}
+  assert.ok(online,'Container failed to start')
+  browser=await chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required','--enable-unsafe-swiftshader']})
+  const seven=await fixture(7)
+  const first=await open(seven)
+  assert.equal(await execute(first,'renpy.take_screenshot()\nrenpy.save("legacy-proof", extra_info="Legacy save test")\nresult = renpy.can_load("legacy-proof")'),true)
+  assert.equal(await first.evaluate(()=>window.__renplayRuntime.flush(10000)),true)
+  await first.context().close()
+  const second=await open(seven)
+  assert.equal(await execute(second,'result = renpy.can_load("legacy-proof")'),true)
+  await second.context().close()
+  const six=await fixture(6)
+  const old=await open(six)
+  await old.context().close()
+  console.log('Ren’Py 6/7 import, native Python 2 and cross-browser save restoration verified.')
+} catch(error) {
+  try{console.error(docker('logs','--tail','100',name))}catch{}
+  throw error
+} finally {
+  await browser?.close()
+  try{docker('rm','-f',name)}catch{}
+  for(const volume of volumes)try{docker('volume','rm',volume)}catch{}
+}

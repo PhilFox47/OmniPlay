@@ -16,7 +16,7 @@ const SHARED = join(SERVER, 'shared')
 const MAX_LINES = 600
 const LARGER = {
   'selector/src/index.css': 2256,
-  'runtime/renplay-runtime.js': 1645, // Legacy Emscripten save dependency and loader hooks.
+  'runtime/renplay-runtime.js': 1640, // Legacy Emscripten save dependency and loader hooks.
   'server/src/art/store.ts': 839,
 }
 
