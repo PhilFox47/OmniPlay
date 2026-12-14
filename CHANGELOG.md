@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Use a classic worker bootstrap for the experimental Artemis sandbox and queue requests until its modules load. Test an immediate transferred buffer in Chromium.
+
 - Include the experimental Artemis player in the OmniPlay image and enable installation for the exact Rev.3067 trial identity. Preserve original archives and discard trial saves on exit.
 
 - Expose byte-range response headers to sandboxed browser engines so their archive readers can validate partial resource downloads.

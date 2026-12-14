@@ -33,8 +33,20 @@ globalThis.Worker = class extends NativeWorker {
     const target = new URL(url, location.href)
     const here = new URL('./dist/', location.href)
     if (target.origin !== here.origin || !target.pathname.startsWith(here.pathname) || options?.type !== 'module') throw Error('Unsupported Artemis worker')
-    const blob = URL.createObjectURL(new Blob(['import ' + JSON.stringify(target.href) + ';'], { type: 'text/javascript' }))
-    super(blob, options)
+    // Chromium can refuse a module worker's opaque-origin blob entry before its
+    // module graph loads. Use a classic local entry and load the CORS modules
+    // dynamically. Queue early requests until the module installs its handlers.
+    const bootstrap = [
+      'const pending = [];',
+      'const hold = e => { e.stopImmediatePropagation(); pending.push(e); };',
+      'self.addEventListener("message", hold, true);',
+      'import(' + JSON.stringify(target.href) + ').then(() => {',
+      '  self.removeEventListener("message", hold, true);',
+      '  for (const e of pending) self.dispatchEvent(new MessageEvent("message", {data:e.data, ports:e.ports, origin:e.origin}));',
+      '}).catch(error => { console.error("[Artemis worker] module load failed", error); setTimeout(() => { throw error; }, 0); });',
+    ].join('\n')
+    const blob = URL.createObjectURL(new Blob([bootstrap], { type: 'text/javascript' }))
+    super(blob, { name: options.name, type: 'classic' })
     // Keep the bootstrap alive for the lifetime of the frame.
     window.addEventListener('pagehide', () => URL.revokeObjectURL(blob), { once: true })
   }

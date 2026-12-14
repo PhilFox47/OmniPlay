@@ -33,7 +33,7 @@ const server = createServer(async (req, res) => {
       res.end(pack.subarray(a,b+1)); return
     }
     if (name === 'dist/omni-worker-probe.js') {
-      res.setHeader('Content-Type', 'text/javascript'); res.end('postMessage("worker ready")'); return
+      res.setHeader('Content-Type', 'text/javascript'); res.end('self.onmessage = e => postMessage({ready: true, bytes: Array.from(new Uint8Array(e.data))})'); return
     }
     const target = resolve(root, name)
     if (!target.startsWith(root+sep)) { res.writeHead(404).end(); return }
@@ -50,6 +50,7 @@ try {
   const page = await browser.newPage()
   page.on('console',m=>{ if(m.type()==='error') console.error(m.text()) })
   page.on('pageerror',e=>console.error(e))
+  page.on('requestfailed', r => console.error('Browser request failed:', r.resourceType(), r.url().split('/game/').pop(), r.failure()?.errorText))
   await page.goto('http://127.0.0.1:'+server.address().port)
   const frame = page.frameLocator('#trial')
   await page.waitForFunction(()=>window.messages.some(m=>m.data?.type==='renplay:ready'||m.data?.type==='renplay:error'),{},{timeout:30000})
@@ -60,9 +61,10 @@ try {
     const w=new Worker(new URL('./dist/omni-worker-probe.js',location.href),{type:'module'})
     const t=setTimeout(()=>{w.terminate();reject(Error('worker timeout'))},10000)
     w.onmessage=e=>{clearTimeout(t);w.terminate();resolve(e.data)}
-    w.onerror=e=>{clearTimeout(t);w.terminate();reject(Error(e.message))}
+    w.onerror=e=>{clearTimeout(t);w.terminate();reject(Error('Artemis sandbox worker: '+(e.message||'browser rejected worker bootstrap')+' '+(e.filename||'')))}
+    const bytes = new Uint8Array([3, 1, 4]); w.postMessage(bytes.buffer, [bytes.buffer])
   }))
-  assert.equal(worker,'worker ready')
+  assert.deepEqual(worker,{ready:true,bytes:[3,1,4]})
   await page.evaluate(()=>document.querySelector('#trial').contentWindow.postMessage({type:'renplay:flush',id:'probe'},'*'))
   await page.waitForFunction(()=>window.messages.some(m=>m.data?.type==='renplay:flushed'&&m.data.id==='probe'&&m.data.ok===true))
   console.log('Packaged Artemis runtime mounted synthetic archive in an opaque sandbox, worker and parent bridge verified.')
