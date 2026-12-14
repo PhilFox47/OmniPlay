@@ -82,7 +82,7 @@ try {
           delete: name => saves.update(records => void records.delete(name)),
         },
         windowsVersion: { major: 10, minor: 0 }, graphicsFeatureLevel: 0xb000,
-        display: { toggleFullscreen: () => post('fullscreen', { enable: true }) },
+        display: { toggleFullscreen: () => post('fullscreen') },
         diagnostic: message => console.warn('[Artemis]', message), readAhead: false,
         exit: error => { close(); controls.hidden = false; start.disabled = false; report(error) },
         closed: () => { close(); post('exited') },
@@ -98,7 +98,7 @@ try {
   post('error', { message: String(e instanceof Error ? e.message : e) })
 }
 window.addEventListener('message', e => {
-  if (e.source !== parent || e.origin !== parentOrigin || e.data?.userId !== userId) return
+  if (e.source !== parent || e.origin !== parentOrigin || typeof e.data?.type !== 'string' || (e.data.userId !== undefined && e.data.userId !== userId)) return
   const d = e.data
   if (d.type === 'renplay:flush' || d.type === 'renplay:save-and-exit') {
     // Nothing durable exists. A trial never touches account save files.

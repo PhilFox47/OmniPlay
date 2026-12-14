@@ -40,3 +40,10 @@ jobs:
           python3 tests/contract.py omniplay:verify users
           python3 tests/contract.py omniplay:verify smoke
           python3 tests/contract.py omniplay:verify upgrade
+      - name: Verify packaged Artemis in Chromium sandbox
+        run: |
+          npx --prefix server playwright install --with-deps chromium
+          CONTAINER=$(docker create omniplay:verify)
+          trap 'docker rm "$CONTAINER" >/dev/null' EXIT
+          docker cp "$CONTAINER:/app/artemis-runtime" "$RUNNER_TEMP/omni-artemis-runtime"
+          node experiments/artemis/browser-smoke.mjs "$RUNNER_TEMP/omni-artemis-runtime"

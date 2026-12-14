@@ -1,0 +1,73 @@
+// Real browser test of the packaged modules and an opaque-origin frame, using
+// synthetic non-game resources only. No native executable or proprietary assets.
+import { createServer } from 'node:http'
+import { readFile } from 'node:fs/promises'
+import { resolve, extname, sep } from 'node:path'
+import assert from 'node:assert/strict'
+import { chromium } from '../../server/node_modules/playwright/index.mjs'
+import { trial3067Hash } from './rev3067.mjs'
+const root = resolve(process.argv[2])
+const prefix = '/g/fixture/b1/s/synthetic/game/__artemis/'
+const pack = Buffer.concat([Buffer.from('pf8'), Buffer.from([4,0,0,0,0,0,0,0]), Buffer.alloc(8)])
+const manifest = { base: 'Game.pfs', executableSha256: trial3067Hash, files: [{ path: 'Game.pfs', url: 'native/0.bin', size: pack.length }] }
+const server = createServer(async (req, res) => {
+  try {
+    const path = new URL(req.url, 'http://localhost').pathname
+    if (path === '/') {
+      res.setHeader('Content-Type', 'text/html')
+      res.end('<script>window.messages=[];addEventListener("message",e=>messages.push({origin:e.origin,data:e.data}))</script><iframe id="trial" sandbox="allow-scripts allow-modals allow-pointer-lock allow-popups allow-downloads allow-forms" src="'+prefix+'index.html"></iframe>')
+      return
+    }
+    if (!path.startsWith(prefix)) { res.writeHead(404).end(); return }
+    const name = decodeURIComponent(path.slice(prefix.length))
+    res.setHeader('Access-Control-Allow-Origin', '*')
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Accept-Ranges')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader('Content-Security-Policy', 'sandbox allow-scripts allow-modals allow-pointer-lock allow-popups allow-downloads allow-forms')
+    if (name === 'manifest.json') { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(manifest)); return }
+    if (name === 'native/0.bin') {
+      const match = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range ?? '')
+      if (!match) { res.writeHead(400).end(); return }
+      const a = Number(match[1]), b = Number(match[2])
+      res.writeHead(206, { 'Content-Range': 'bytes '+a+'-'+b+'/'+pack.length, 'Content-Length': b-a+1 })
+      res.end(pack.subarray(a,b+1)); return
+    }
+    if (name === 'dist/omni-worker-probe.js') {
+      res.setHeader('Content-Type', 'text/javascript'); res.end('postMessage("worker ready")'); return
+    }
+    const target = resolve(root, name)
+    if (!target.startsWith(root+sep)) { res.writeHead(404).end(); return }
+    let bytes = await readFile(target)
+    if (name === 'index.html') bytes = Buffer.from(bytes.toString().replace('<head>', '<head><script>window.__renplay={userId:7}</script>'))
+    res.setHeader('Content-Type', ({'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.wasm':'application/wasm'})[extname(name)] ?? 'application/octet-stream')
+    res.end(bytes)
+  } catch (e) { console.error(e); res.writeHead(404).end() }
+})
+await new Promise(r=>server.listen(0,'127.0.0.1',r))
+let browser
+try {
+  browser = await chromium.launch({headless:true})
+  const page = await browser.newPage()
+  page.on('console',m=>{ if(m.type()==='error') console.error(m.text()) })
+  page.on('pageerror',e=>console.error(e))
+  await page.goto('http://127.0.0.1:'+server.address().port)
+  const frame = page.frameLocator('#trial')
+  await page.waitForFunction(()=>window.messages.some(m=>m.data?.type==='renplay:ready'||m.data?.type==='renplay:error'),{},{timeout:30000})
+  const messages = await page.evaluate(()=>window.messages)
+  assert.ok(messages.some(m=>m.origin==='null'&&m.data?.type==='renplay:ready'&&m.data.userId===7),JSON.stringify(messages))
+  assert.equal(await frame.locator('#start').isEnabled(),true)
+  const worker = await frame.locator('body').evaluate(()=>new Promise((resolve,reject)=>{
+    const w=new Worker(new URL('./dist/omni-worker-probe.js',location.href),{type:'module'})
+    const t=setTimeout(()=>{w.terminate();reject(Error('worker timeout'))},10000)
+    w.onmessage=e=>{clearTimeout(t);w.terminate();resolve(e.data)}
+    w.onerror=e=>{clearTimeout(t);w.terminate();reject(Error(e.message))}
+  }))
+  assert.equal(worker,'worker ready')
+  await page.evaluate(()=>document.querySelector('#trial').contentWindow.postMessage({type:'renplay:flush',id:'probe'},'*'))
+  await page.waitForFunction(()=>window.messages.some(m=>m.data?.type==='renplay:flushed'&&m.data.id==='probe'&&m.data.ok===true))
+  console.log('Packaged Artemis runtime mounted synthetic archive in an opaque sandbox, worker and parent bridge verified.')
+} finally {
+  await browser?.close()
+  server.closeAllConnections()
+  await new Promise(r=>server.close(r))
+}

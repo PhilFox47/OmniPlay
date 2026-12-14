@@ -24,7 +24,7 @@ export function artemisSaveDir(engine: EngineInfo): string {
 /** Native files are inert, individually range-addressable bytes. Never publish an uploaded
  * script as web code, and never import the user's original savedata. Only the trusted runtime
  * installed in the container provides executable browser modules. */
-export async function packArtemis(src: ArchiveSource, engine: EngineInfo, pack: PackWriter, ctx: JobContext, runtime = RUNTIME): Promise<HtmlStats> {
+export async function packArtemis(src: ArchiveSource, engine: EngineInfo, pack: PackWriter, ctx: Pick<JobContext, 'signal' | 'progress'>, runtime = RUNTIME): Promise<HtmlStats> {
   const sources = src.entries.filter(e => e.path.startsWith(engine.root) && !e.path.endsWith('/'))
   const files: { path: string; url: string; size: number }[] = []
   const seen = new Set<string>()
