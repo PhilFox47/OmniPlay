@@ -63,6 +63,15 @@ export function nameFromFile(name: string): string {
 
 const htmlTitle = (html: string) => html.match(/<title>([^<]{1,200})<\/title>/i)?.[1]?.trim()
 
+/** Browser-ready engines ship a page alongside their engine scripts. Keep the
+ * actual path, since the archive and the asset pack are case-sensitive. */
+async function browserGame(files: SourceEntry[], root: string, details: Partial<EngineInfo> & { label: string }): Promise<EngineInfo> {
+  const page = files.find((e) => dirOf(e.path) === root && /^index\.html?$/i.test(baseOf(e.path)))
+  if (!page) return info('html', root, { ...details, installable: false, reason: 'The game is missing its index.html start page.' })
+  const html = (await head(page, Math.min(page.size, 1 << 20))).toString('utf-8')
+  return info('html', root, { ...details, entry: baseOf(page.path), title: htmlTitle(html) })
+}
+
 /**
  * What made the game in an archive. Ren'Py comes first: a Ren'Py game's
  * folder may hold an index.html or DLLs of its own.
@@ -144,14 +153,14 @@ export async function detectEngine(entries: SourceEntry[], layout: Layout | null
     const root = dirOf(rm.path).replace(/js\/$/i, '')
     const version = (await head(rm, 1 << 16)).toString('utf-8').match(/RPGMAKER_VERSION\s*=\s*["']([\d.]+)["']/)?.[1]
     const label = `RPGM (${mz ? 'MZ' : 'MV'}${version ? ` ${version}` : ''})`
-    return info('html', root, { kind: mz ? 'rpgmaker-mz' : 'rpgmaker-mv', version, label, entry: 'index.html' })
+    return browserGame(files, root, { kind: mz ? 'rpgmaker-mz' : 'rpgmaker-mv', version, label })
   }
   const tyrano = all(/(^|\/)tyrano\/(tyrano\.base\.js|libs\.js)$/i)[0]
-  if (tyrano) return info('html', dirOf(tyrano.path).replace(/tyrano\/$/i, ''), { kind: 'tyrano', label: 'HTML (TyranoScript)', entry: 'index.html' })
+  if (tyrano) return browserGame(files, dirOf(tyrano.path).replace(/tyrano\/$/i, ''), { kind: 'tyrano', label: 'HTML (TyranoScript)' })
   const construct = all(/(^|\/)(c2runtime|c3runtime)\.js$/i)[0]
   if (construct) {
     const root = dirOf(construct.path).replace(/scripts\/$/i, '')
-    return info('html', root, { kind: /c3/i.test(construct.path) ? 'construct-3' : 'construct-2', label: /c3/i.test(construct.path) ? 'HTML (Construct 3)' : 'HTML (Construct 2)', entry: 'index.html' })
+    return browserGame(files, root, { kind: /c3/i.test(construct.path) ? 'construct-3' : 'construct-2', label: /c3/i.test(construct.path) ? 'HTML (Construct 3)' : 'HTML (Construct 2)' })
   }
 
   // Engines that only make PC programs.

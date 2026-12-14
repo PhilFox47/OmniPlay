@@ -46,9 +46,20 @@ describe('engine detection', () => {
 
   it('reads RPG Maker MV and MZ versions', async () => {
     const mz = await detect({ 'Game/index.html': '<title>Quest</title>', 'Game/js/rmmz_core.js': 'Utils.RPGMAKER_VERSION = "1.8.0";' })
-    expect(mz).toMatchObject({ family: 'html', kind: 'rpgmaker-mz', version: '1.8.0', label: 'RPGM (MZ 1.8.0)', root: 'Game/' })
+    expect(mz).toMatchObject({ family: 'html', kind: 'rpgmaker-mz', version: '1.8.0', label: 'RPGM (MZ 1.8.0)', root: 'Game/', title: 'Quest', entry: 'index.html' })
     const mv = await detect({ 'Game/Game.exe': 'x', 'Game/www/index.html': '', 'Game/www/js/rpg_core.js': "Utils.RPGMAKER_VERSION = '1.6.1';" })
     expect(mv).toMatchObject({ kind: 'rpgmaker-mv', version: '1.6.1', root: 'Game/www/' })
+  })
+
+  it('finds the actual start page of browser-ready games and rejects incomplete downloads', async () => {
+    const mv = await detect({ 'Game/www/Index.HTM': '<title>Adventure</title>', 'Game/www/js/rpg_core.js': '' })
+    expect(mv).toMatchObject({ kind: 'rpgmaker-mv', title: 'Adventure', entry: 'Index.HTM', installable: true })
+    const tyrano = await detect({ 'Story/index.html': '<title>Story</title>', 'Story/tyrano/tyrano.base.js': '' })
+    expect(tyrano).toMatchObject({ kind: 'tyrano', title: 'Story', entry: 'index.html', installable: true })
+    const construct = await detect({ 'Game/index.html': '<title>Platformer</title>', 'Game/scripts/c3runtime.js': '' })
+    expect(construct).toMatchObject({ kind: 'construct-3', title: 'Platformer', entry: 'index.html', installable: true })
+    const incomplete = await detect({ 'Game/js/rmmz_core.js': '', 'README.html': '<title>Manual</title>' })
+    expect(incomplete).toMatchObject({ kind: 'rpgmaker-mz', installable: false, reason: 'The game is missing its index.html start page.' })
   })
 
   it('reads the Godot version from the pack and warns about native plugins', async () => {

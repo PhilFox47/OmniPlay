@@ -13,6 +13,7 @@ release notes say what).
 
 ### Fixed
 
+- RPG Maker MV and MZ, TyranoScript and Construct imports recognize the actual start page and its title. Downloads missing the start page are marked as not installable before building.
 - In Settings, the **This browser** section now appears only on its own tab instead of also showing under **General** and **About**.
 - The container image now builds on Debian 13 (trixie) with OS security updates applied and leaves out unused build tools (`npm`, `corepack` and `yarn`) at runtime, clearing all fixable critical and high vulnerabilities in the image.
 

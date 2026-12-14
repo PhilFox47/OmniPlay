@@ -61,6 +61,26 @@ describe('HTTP API', () => {
   })
   afterAll(() => app?.close())
 
+  it('discards old archive inspections and refreshes the browser game entry', async () => {
+    const name = 'phase-one-rpg.zip'
+    const dir = app.services.cfg.archivesDir
+    mkdirSync(dir, { recursive: true })
+    const path = join(dir, name)
+    writeFileSync(path, await zipBuffer({ 'www/Index.HTM': '<title>Quest</title>', 'www/js/rpg_core.js': '' }))
+    const stat = statSync(path)
+    app.db.upsertArchive({ path: name, size: stat.size, mtime_ms: Math.floor(stat.mtimeMs), info: JSON.stringify({ v: 3, type: 'zip', layout: null, files: 2 }) })
+    try {
+      const list = async () => (await request(app.app).get('/api/archives').expect(200)).body.archives.find((a: { path: string }) => a.path === name)
+      expect((await list()).info).toBeNull()
+      const inspected = await request(app.app).post('/api/archives/inspect').send({ path: name }).expect(200)
+      expect(inspected.body.info).toMatchObject({ v: 4, title: 'Quest', engine: { kind: 'rpgmaker-mv', entry: 'Index.HTM', installable: true } })
+      expect((await list()).info).toEqual(inspected.body.info)
+    } finally {
+      rmSync(path)
+      app.db.deleteArchive(name)
+    }
+  })
+
   it('lists games by id with their play URL', async () => {
     const res = await request(app.app).get('/api/games').expect(200)
     expect(res.body.games[0]).toMatchObject({ id: 'fixture-game', title: 'Fixture Game', status: 'installed', engine: '8.5.3', playUrl: '/g/fixture-game/b1/', screen: [1920, 1080] })

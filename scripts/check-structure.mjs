@@ -32,7 +32,8 @@ const LARGER = {
 // 15690: the fresh 30 days for data that stays in an entry after its protection ends, and a crash on the way.
 // 15762: admin Settings tab switching (General, This browser, About), which no earlier browser spec covered.
 // 15779: logging non-2xx telemetry collector answers at info while keeping 2xx at debug.
-const TEST_LINES = 15779
+// Browser game entry detection and stale inspection cache regression coverage.
+const TEST_LINES = 15812
 const TEST_ROOM = 100
 
 const problems = []
