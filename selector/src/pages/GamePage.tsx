@@ -462,7 +462,7 @@ function Details({ game, section, onChangeArt }: { game: Game; section: 'details
             { value: '7.8.7', label: '7.8.7 · Python 2' },
             { value: '8.5.3', label: '8.5.3 · Python 3' },
           ]} />
-          <p className="xs muted">Legacy mode is experimental. Back up your saves before changing Python generations; old saves may be incompatible.</p>
+          <p className="xs muted">Legacy mode is experimental. Back up your saves before changing Python generations. Old saves may be incompatible.</p>
         </div>}
         {game.mods.files > 0 && <Switch checked={reapply} onChange={setReapply} label="Re-apply my mods" hint="Off moves your mod files aside instead of applying them to the fresh install." />}
       </Sheet>
