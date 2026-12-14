@@ -1,132 +1,13 @@
-name: Demo
-
-# The demo, built with each release (release.yml) or by hand. The demo image (demo/, RENPLAY_DEMO) is tried and pushed
-# as ghcr.io/renplay-org/renplay:demo, for anyone who runs a demo with a server. The public demo at demo.renplay.org is
-# the same demo as plain files (demo/static/): built from that image, tried in browsers, and published to Cloudflare
-# when the repository variable STATIC_DEMO_DEPLOY is true.
+name: Upstream demo (disabled)
 
 on:
-  workflow_call:
-    inputs:
-      version:
-        type: string
-        required: true
-    secrets:
-      CLOUDFLARE_API_TOKEN:
-        required: false
-      CLOUDFLARE_ACCOUNT_ID:
-        required: false
   workflow_dispatch:
-    inputs:
-      version:
-        description: The Renplay release to build the demo from (the newest when empty)
-        required: false
 
 permissions: {}
 
-# A run waits for the one before it: it pushes the demo image and publishes the static demo, so cancelling one halfway
-# through could leave a release's demo half replaced.
-concurrency:
-  group: demo
-  cancel-in-progress: false
-
 jobs:
-  demo:
+  disabled:
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      packages: write
-    env:
-      # The Ren'Py SDK the demo's games are built with: the engine Renplay plays them on.
-      RENPY: 8.5.3
-      IMAGE: ghcr.io/renplay-org/renplay:demo
-      WRANGLER: wrangler@4.158.0
+    permissions: {}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Release to build from
-        id: version
-        env:
-          INPUT: ${{ inputs.version }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          version="$INPUT"
-          [ -n "$version" ] || version=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)
-          echo "version=${version#v}" >> "$GITHUB_OUTPUT"
-
-      - name: The demo's games
-        run: |
-          mkdir -p demo/games
-          sh demo/build-games.sh "$RENPY" demo/games
-
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: demo
-          platforms: linux/amd64
-          build-args: IMAGE=ghcr.io/renplay-org/renplay:${{ steps.version.outputs.version }}
-          load: true
-          tags: ${{ env.IMAGE }}
-
-      # A release without demo mode, or a broken build, must not replace a working demo.
-      - name: Try the demo in the new image
-        run: |
-          docker run -d --name demo -e PORT=10000 -p 8080:8080 --memory 512m "$IMAGE"
-          for _ in $(seq 1 60); do curl -fs -o /dev/null http://127.0.0.1:8080/api/health && break; sleep 2; done
-          curl -fsS http://127.0.0.1:8080/api/auth/providers | grep -q '"demo":true'
-          curl -fsS -c /tmp/jar -X POST -H 'Sec-Fetch-Site: same-origin' http://127.0.0.1:8080/api/auth/demo > /dev/null
-          curl -fsS -b /tmp/jar http://127.0.0.1:8080/api/games/the-question | grep -q '"status":"installed"'
-          docker logs demo | tail -20
-          docker rm -f demo
-
-      - name: Push the image
-        run: docker push "$IMAGE"
-
-      # The static demo: the demo's own answers captured from the new image, and the files of its games from the
-      # image's build (not from a running container).
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-
-      # The games stage is built from the same image and context as the demo above, so its seed is the one cached there:
-      # the build the capture names is the build the files come from. Another image would seed another build.
-      - name: The static demo
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          npm ci --prefix selector
-          npm ci --prefix server
-          docker buildx build --build-arg IMAGE="ghcr.io/renplay-org/renplay:$VERSION" --target games --output type=local,dest=/tmp/demo-seed demo
-          docker run -d --name demo-capture -e PORT=10000 -p 8080:8080 --memory 512m "$IMAGE"
-          for _ in $(seq 1 60); do curl -fs -o /dev/null http://127.0.0.1:8080/api/health && break; sleep 2; done
-          node demo/static/build.mjs demo/static/dist --seed /tmp/demo-seed --base http://127.0.0.1:8080
-          docker rm -f demo-capture
-
-      # Chromium, and WebKit at desktop size and at 390 px wide, on the real game: two frames, the requests, the frame policy.
-      - name: Try the static demo in browsers
-        env:
-          STATIC_DEMO_DIR: ${{ github.workspace }}/demo/static/dist
-        run: |
-          npm run build --prefix selector
-          cd server
-          npx playwright install --with-deps chromium webkit
-          npx playwright test --config scripts/app-ui/playwright.config.mjs --project=chromium-desktop --project=webkit-desktop --project=webkit-portrait static-demo
-
-      # Published only when the repository variable STATIC_DEMO_DEPLOY is true.
-      - name: Publish the static demo
-        if: ${{ vars.STATIC_DEMO_DEPLOY == 'true' }}
-        working-directory: demo/static
-        run: npx --yes "$WRANGLER" deploy
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - run: echo "OmniPlay does not publish upstream infrastructure."

@@ -1,21 +1,29 @@
-name: Edge image
-
-# By hand, when a build of a branch should be tried on a server before it is released: pushes
-# ghcr.io/renplay-org/renplay:edge and :<commit>. Pin the digest it prints, never the tag.
+name: OmniPlay development image
 
 on:
+  push:
+    branches: [dev]
   workflow_dispatch:
 
 permissions: {}
 
+concurrency:
+  group: omniplay-dev
+  cancel-in-progress: true
+
 jobs:
+  verify:
+    if: github.repository == 'PhilFox47/OmniPlay' && github.ref == 'refs/heads/dev'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/verify-omniplay.yml
   image:
+    needs: verify
     permissions:
       contents: read
       packages: write
     uses: ./.github/workflows/image.yml
     with:
-      cache: true
       tags: |
-        ghcr.io/renplay-org/renplay:edge
-        ghcr.io/renplay-org/renplay:${{ github.sha }}
+        ghcr.io/philfox47/omniplay:dev
+        ghcr.io/philfox47/omniplay:sha-${{ github.sha }}

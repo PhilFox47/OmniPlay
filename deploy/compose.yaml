@@ -1,4 +1,4 @@
-# Renplay with Docker Compose: https://docs.renplay.org/install/docker/
+# OmniPlay with Docker Compose: https://docs.renplay.org/install/docker/
 #
 #   mkdir -p games data
 #   sudo chown 1000:1000 games data
@@ -8,8 +8,8 @@
 # `docker compose up -d` again.
 services:
   renplay:
-    image: ghcr.io/renplay-org/renplay:4.14.0
-    container_name: renplay
+    image: ghcr.io/philfox47/omniplay:dev
+    container_name: omniplay
     restart: unless-stopped
     environment:
       RENPLAY_INSTALL: compose

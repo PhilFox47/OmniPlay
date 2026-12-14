@@ -7,17 +7,13 @@ on:
   workflow_call:
     inputs:
       tags:
-        description: The image's tags, one per line (ghcr.io and docker.io)
+        description: The image's tags, one per line (OmniPlay GHCR only)
         type: string
         required: true
       cache:
         description: Use the build cache CI fills. Releases build from scratch.
         type: boolean
         default: false
-    secrets:
-      DOCKERHUB_TOKEN:
-        description: Docker Hub, for docker.io tags
-        required: false
     outputs:
       digest:
         description: The multi-arch image's digest
@@ -26,11 +22,12 @@ on:
 permissions: {}
 
 env:
-  IMAGE: ghcr.io/renplay-org/renplay
-  CACHE: ghcr.io/renplay-org/renplay-cache
+  IMAGE: ghcr.io/philfox47/omniplay
+  CACHE: ghcr.io/philfox47/omniplay-cache
 
 jobs:
   build:
+    if: github.repository == 'PhilFox47/OmniPlay'
     name: Build (${{ matrix.arch }})
     strategy:
       fail-fast: true
@@ -102,12 +99,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - if: contains(inputs.tags, 'docker.io/')
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          username: ${{ vars.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
       - name: One image for both architectures
         id: merge
         env:
@@ -116,7 +107,11 @@ jobs:
         run: |
           set -euo pipefail
           args=()
-          while read -r tag; do [ -n "$tag" ] && args+=(-t "$tag"); done <<< "$TAGS"
+          while read -r tag; do
+            [ -n "$tag" ] || continue
+            [[ "$tag" == "$IMAGE:"* ]] || { echo "Refusing foreign publication target"; exit 1; }
+            args+=(-t "$tag")
+          done <<< "$TAGS"
           sources=()
           for d in *; do sources+=("$IMAGE@sha256:$d"); done
           docker buildx imagetools create "${args[@]}" "${sources[@]}"

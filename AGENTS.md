@@ -1,4 +1,12 @@
-# Renplay: notes for agents
+# OmniPlay: notes for agents
+
+## Fork policy (takes precedence over inherited notes below)
+
+- Develop directly on `dev` during alpha. Do not create feature branches or pull requests unless requested. Never change `main` or publish a stable release without explicit direction.
+- OmniPlay is a multi-engine library. Ren'Py is the existing foundation, not a permanent requirement for new features. Keep beta labels until tests demonstrate support.
+- Preserve the Renplay database, save directories, build paths, API and configuration contracts for rollback. Never run two writers against the same library. Do not change the compatibility floor during alpha.
+- Publish only to `ghcr.io/philfox47/omniplay`. The development workflow builds `dev` after checks. Stable releases use the explicit OmniPlay release workflow, not the inherited release script. Do not deploy upstream websites, demo, chart, Docker Hub or telemetry infrastructure. Keep the upstream license and credit. The remaining upstream notes describe the inherited architecture and are not publishing instructions for OmniPlay.
+
 
 Renplay is a self-hosted web app that plays the PC releases of Ren'Py visual novels in the browser,
 on desktops and phones, with saves stored on the server. A user adds a game's normal PC download;

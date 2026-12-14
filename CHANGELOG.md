@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- OmniPlay uses its own container image metadata and development and release publishing targets.
+
 ### Changed
 
 - The example Docker Compose files (`deploy/compose.yaml` and `deploy/caddy/compose.yaml`) set `RENPLAY_INSTALL=compose` so the anonymous usage report counts Compose installs separately from plain Docker runs.

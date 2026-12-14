@@ -1,91 +1,13 @@
-name: Sites
-
-# Deploys docs.renplay.org, renplay.org (with www.renplay.org's redirect) and adult.renplay.org, with each
-# release (release.yml) or by hand from main for a fix between releases. Run by hand from another branch, it
-# publishes that branch's docs and website. The website's game pages follow the catalog, so the website alone
-# is also deployed every day, and when the catalog repository sends a `catalog-updated` repository_dispatch.
-# Repository variable NEVER_SHOW_ADULT_COVERS=1 builds the adult catalog with its covers always blurred.
+name: Upstream sites (disabled)
 
 on:
-  workflow_call:
-    secrets:
-      CLOUDFLARE_API_TOKEN:
-        required: true
-      CLOUDFLARE_ACCOUNT_ID:
-        required: true
   workflow_dispatch:
-  schedule:
-    - cron: "37 4 * * *"
-  repository_dispatch:
-    types: [catalog-updated]
 
 permissions: {}
 
-# A run waits for the one before it: a daily run must never cancel a release's deploy.
-concurrency:
-  group: sites
-  cancel-in-progress: false
-
-env:
-  WRANGLER: wrangler@4.158.0
-
 jobs:
-  docs:
-    # The docs do not follow the catalog.
-    if: github.event_name != 'schedule' && github.event_name != 'repository_dispatch'
+  disabled:
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    defaults:
-      run:
-        working-directory: docs/site
+    permissions: {}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-      - run: npm ci
-      - run: npm run check:config
-      - run: npm run build
-      - run: npx --yes "$WRANGLER" deploy
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-
-  website:
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-      # The build makes each page's social card with the image library from the server's packages (as design/build.mjs does).
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-        working-directory: server
-      - run: sh website/build.sh
-        env:
-          NEVER_SHOW_ADULT_COVERS: ${{ vars.NEVER_SHOW_ADULT_COVERS }}
-      - name: renplay.org
-        working-directory: website
-        run: npx --yes "$WRANGLER" deploy
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      - name: adult.renplay.org
-        working-directory: website
-        run: npx --yes "$WRANGLER" deploy --config wrangler.adult.jsonc
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      - name: www.renplay.org
-        working-directory: website/www
-        run: npx --yes "$WRANGLER" deploy
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - run: echo "OmniPlay does not publish upstream infrastructure."

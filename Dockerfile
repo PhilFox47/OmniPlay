@@ -29,6 +29,11 @@ RUN DEBIAN_FRONTEND=noninteractive apt-get update \
     /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-* \
  && mkdir -p /app
 
+LABEL org.opencontainers.image.title="OmniPlay" \
+      org.opencontainers.image.source="https://github.com/PhilFox47/OmniPlay" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.description="Self-hosted multi-engine browser game library"
+
 WORKDIR /app
 COPY --from=build /src/selector/dist /app/web
 COPY --from=build /src/server/dist /app/server/dist
@@ -45,6 +50,7 @@ ENV NODE_ENV=production \
     GAMES_DIR=/games \
     DATA_DIR=/data \
     RENPLAY_INSTALL=image \
+    RENPLAY_TELEMETRY=off \
     HOME=/tmp/home \
     NODE_OPTIONS=--disable-warning=ExperimentalWarning \
     UV_THREADPOOL_SIZE=16

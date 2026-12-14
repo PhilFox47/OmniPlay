@@ -1,4 +1,4 @@
-# Renplay with HTTPS from Caddy: https://docs.renplay.org/install/reverse-proxy/
+# OmniPlay with HTTPS from Caddy: https://docs.renplay.org/install/reverse-proxy/
 #
 # Point your domain at this server, put it in the Caddyfile and below, then:
 #
@@ -9,8 +9,8 @@
 # Caddy gets the certificate by itself. Ports 80 and 443 must reach this server.
 services:
   renplay:
-    image: ghcr.io/renplay-org/renplay:4.14.0
-    container_name: renplay
+    image: ghcr.io/philfox47/omniplay:dev
+    container_name: omniplay
     restart: unless-stopped
     environment:
       RENPLAY_INSTALL: compose

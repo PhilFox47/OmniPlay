@@ -243,8 +243,8 @@ jobs:
           tags: |
             renplay:contract
             ghcr.io/renplay-org/renplay:chart-test
-          cache-from: type=registry,ref=ghcr.io/renplay-org/renplay-cache:${{ matrix.arch }}
-          cache-to: type=registry,ref=ghcr.io/renplay-org/renplay-cache:${{ matrix.arch }},mode=max,ignore-error=true
+          cache-from: type=registry,ref=ghcr.io/philfox47/omniplay-cache:${{ matrix.arch }}
+          cache-to: type=registry,ref=ghcr.io/philfox47/omniplay-cache:${{ matrix.arch }},mode=max,ignore-error=true
 
       - name: User IDs and read-only root filesystem
         run: python3 tests/contract.py renplay:contract users
