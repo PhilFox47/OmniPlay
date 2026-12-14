@@ -15,8 +15,21 @@ const report = error => {
   status.hidden = false
   status.textContent = String(error instanceof Error ? error.message : error)
   console.error('[Artemis]', error)
+  // Avoid exposing the signed asset URL in diagnostic text copied from the UI.
+  if (error instanceof Error && error.stack) {
+    const stack = error.stack.replace(/\/s\/[^/\s]+\/game\//g, '/s/[redacted]/game/')
+    const details = document.createElement('details')
+    const summary = document.createElement('summary')
+    summary.textContent = 'Technical details'
+    const trace = document.createElement('pre')
+    trace.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px'
+    trace.textContent = stack.slice(0, 6000)
+    details.append(summary, trace)
+    status.append(details)
+  }
 }
 let player, store, files, paths
+let verifiedTrialManifest = false
 const close = () => {
   player?.dispose()
   player = undefined
@@ -36,11 +49,17 @@ globalThis.Worker = class extends NativeWorker {
     // Chromium can refuse a module worker's opaque-origin blob entry before its
     // module graph loads. Use a classic local entry and load the CORS modules
     // dynamically. Queue early requests until the module installs its handlers.
+    // Worker realms have independent module state. Propagate only the exact
+    // trial capability established by the validated manifest, not an arbitrary hash.
+    const revisionModule = new URL('engines/artemis/revision.js', here).href
+    const load = verifiedTrialManifest
+      ? 'import(' + JSON.stringify(revisionModule) + ').then(m => { m.enableOmniPlay3067Trial(true); return import(' + JSON.stringify(target.href) + '); })'
+      : 'import(' + JSON.stringify(target.href) + ')'
     const bootstrap = [
       'const pending = [];',
       'const hold = e => { e.stopImmediatePropagation(); pending.push(e); };',
       'self.addEventListener("message", hold, true);',
-      'import(' + JSON.stringify(target.href) + ').then(() => {',
+      load + '.then(() => {',
       '  self.removeEventListener("message", hold, true);',
       '  for (const e of pending) self.dispatchEvent(new MessageEvent("message", {data:e.data, ports:e.ports, origin:e.origin}));',
       '}).catch(error => { console.error("[Artemis worker] module load failed", error); setTimeout(() => { throw error; }, 0); });',
@@ -57,6 +76,7 @@ try {
   if (!response.ok) throw Error('Cannot read Artemis manifest: ' + response.status)
   const manifest = await response.json()
   if (manifest.executableSha256 !== trial3067Hash) throw Error('Unsupported Artemis identity')
+  verifiedTrialManifest = true
   const sources = new Map()
   for (const entry of manifest.files) {
     if (!/^native\/\d+\.bin$/.test(entry.url)) throw Error('Invalid resource URL')

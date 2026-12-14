@@ -65,6 +65,27 @@ try {
     const bytes = new Uint8Array([3, 1, 4]); w.postMessage(bytes.buffer, [bytes.buffer])
   }))
   assert.deepEqual(worker,{ready:true,bytes:[3,1,4]})
+  // Run the real Artemis glyph worker, not only a generic worker probe. The
+  // revision registry must be enabled inside that worker's separate realm.
+  const glyphs = await frame.locator('body').evaluate(async (_, hash) => {
+    const w = new Worker(new URL('./dist/engines/artemis/glyph-paint-worker.js', location.href), {type:'module'})
+    try {
+      const run = (executableSha256, id) => new Promise((resolve,reject) => {
+        const pixels = new Uint8Array([255])
+        const timeout = setTimeout(()=>reject(Error('Artemis glyph worker timed out')),10000)
+        w.onmessage=e=>{clearTimeout(timeout);resolve(e.data)}
+        w.onerror=e=>{clearTimeout(timeout);reject(Error(e.message||'Artemis glyph worker failed'))}
+        w.postMessage({id,executableSha256,glyph:{width:1,height:1,left:0,top:0,advance:1,pixels},style:{color:0xffffff,shadowColor:0,outlineColor:0,shadow:0,outline:0}},[pixels.buffer])
+      })
+      const known = await run(hash,1)
+      const unknown = await run('f'.repeat(64),2)
+      return {known:{error:known.error,advance:known.surface?.advance,width:known.surface?.image?.width},unknown:unknown.error}
+    } finally {w.terminate()}
+  }, trial3067Hash)
+  assert.equal(glyphs.known.error,undefined,JSON.stringify(glyphs))
+  assert.equal(glyphs.known.advance,1)
+  assert.equal(glyphs.known.width,1)
+  assert.match(glyphs.unknown,/Unsupported Artemis executable/)
   await page.evaluate(()=>document.querySelector('#trial').contentWindow.postMessage({type:'renplay:flush',id:'probe'},'*'))
   await page.waitForFunction(()=>window.messages.some(m=>m.data?.type==='renplay:flushed'&&m.data.id==='probe'&&m.data.ok===true))
   console.log('Packaged Artemis runtime mounted synthetic archive in an opaque sandbox, worker and parent bridge verified.')
