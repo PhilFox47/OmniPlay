@@ -286,8 +286,9 @@ export function PlayerMenu({
                 Some saves have not reached the server yet. They go up when it is back.
               </p>
             )}
+            {game.family === 'artemis' && <p className="small muted">Save inside the game before exiting.</p>}
             <Pill variant="p" className="pm-exit" onClick={onExit}>
-              Save and exit
+              {game.family === 'artemis' ? 'Sync saves and exit' : 'Save and exit'}
             </Pill>
             {!pad && keys && (
               <p className="pm-keys">

@@ -72,6 +72,7 @@ export function createArtemisSaveStore(initial, initialBase, post, {timeout = 12
   const mutate = change => {
     const work = tail.then(async()=>{
       if (blocked) throw Error('Another device has a newer Artemis save. Both versions are in History. Reload before saving again.')
+      if (writeFailed) throw Error('A previous native save could not be kept. Reload after checking your connection and storage before saving again.')
       const next = new Map(records)
       if (!change(next)) return
       const data = serialize(next)

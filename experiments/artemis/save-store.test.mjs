@@ -61,4 +61,5 @@ test('a failed local commit never reports success',async()=>{
   await assert.rejects(store.write('save.dat',new Uint8Array([1])),/Could not keep/)
   assert.equal(await store.read('save.dat'),null)
   assert.equal(await store.flush(),false)
+  await assert.rejects(store.write('second.dat',new Uint8Array([2])),/previous native save/)
 })

@@ -4,6 +4,7 @@ import { isModBuildOf } from './builds.js'
 import { playPath } from '../play/routes.js'
 import { cachedSaveMeta, cachedSceneHash } from '../saves/cache.js'
 import { slotInfo } from '../shared/saveslot.js'
+import { ARTEMIS_STORAGE_FILE } from '../shared/html.js'
 import { installedRelease } from '../shared/recipe.js'
 import { toFamily } from '../shared/family.js'
 import { exists } from '../util/fsx.js'
@@ -41,7 +42,10 @@ export async function toGame(game: GameRow, deps: GameParts): Promise<Game> {
   let latestSave: { file: string; label: string; name: string; ctime: number; runtime: number | undefined; screenshot: string | null; screenshotHash?: string | null } | null = null
   let latestFile: { name: string; mtimeMs: number; size: number } | null = null
   let saves = { count: 0, latest: 0 }
-  if (row.save_dir) {
+  if (row.save_dir && row.family === 'artemis') {
+    const snapshot = await deps.saves.stat(row.save_dir, ARTEMIS_STORAGE_FILE)
+    if (snapshot) saves.latest = snapshot.mtimeMs
+  } else if (row.save_dir) {
     try {
       const files = (await deps.saves.list(row.save_dir)).filter((f) => f.name.endsWith('.save') && !f.name.startsWith('_') && !f.name.includes('/'))
       saves = { count: files.length, latest: files.reduce((m, f) => Math.max(m, f.mtimeMs), 0) }
