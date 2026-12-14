@@ -35,7 +35,8 @@ const LARGER = {
 // Browser game entry detection and stale inspection cache regression coverage.
 // Fork telemetry defaults and shared settings regression coverage.
 // Local game metadata editing, identity preservation and authorization.
-const TEST_LINES = 15867
+// Fork build identity and access-matrix regression coverage.
+const TEST_LINES = 15880
 const TEST_ROOM = 100
 
 const problems = []

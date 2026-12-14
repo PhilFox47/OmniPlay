@@ -10,6 +10,10 @@ on:
         description: The image's tags, one per line (OmniPlay GHCR only)
         type: string
         required: true
+      development:
+        description: Append the development workflow run number to the application version
+        type: boolean
+        default: true
       cache:
         description: Use the build cache CI fills. Releases build from scratch.
         type: boolean
@@ -60,6 +64,9 @@ jobs:
         with:
           context: .
           platforms: linux/${{ matrix.arch }}
+          build-args: |
+            OMNIPLAY_BUILD_SUFFIX=${{ inputs.development && format('dev.{0}', github.run_number) || '' }}
+            OMNIPLAY_REVISION=${{ github.sha }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           cache-from: ${{ inputs.cache && format('type=registry,ref={0}:{1}', env.CACHE, matrix.arch) || '' }}
 

@@ -2,6 +2,10 @@ name: Verify OmniPlay
 
 on:
   workflow_call:
+    inputs:
+      development:
+        type: boolean
+        default: true
 
 permissions: {}
 
@@ -25,8 +29,14 @@ jobs:
       - run: npm run build --prefix selector
       - run: node scripts/check-structure.mjs && node scripts/check-copy.mjs && node scripts/check-design.mjs
       - name: Build and verify container
+        env:
+          BUILD_SUFFIX: ${{ inputs.development && format('dev.{0}', github.run_number) || '' }}
+          REVISION: ${{ github.sha }}
         run: |
-          docker build -t omniplay:verify .
+          docker build --build-arg "OMNIPLAY_BUILD_SUFFIX=$BUILD_SUFFIX" --build-arg "OMNIPLAY_REVISION=$REVISION" -t omniplay:verify .
+          BASE=$(node -p 'require("./server/omniplay-version.json").version')
+          EXPECTED="$BASE${BUILD_SUFFIX:+-$BUILD_SUFFIX}"
+          docker run --rm --entrypoint node omniplay:verify -e 'const b=require("/app/server/omniplay-version.json"); if(b.version!==process.argv[1]||b.revision!==process.argv[2]) process.exit(1)' "$EXPECTED" "$REVISION"
           python3 tests/contract.py omniplay:verify users
           python3 tests/contract.py omniplay:verify smoke
           python3 tests/contract.py omniplay:verify upgrade

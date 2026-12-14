@@ -46,10 +46,10 @@ function ActivityRing() {
 }
 
 function Footer() {
-  const { data } = useQuery({ queryKey: ['health'], queryFn: () => api<Health>('/api/health') })
+  const { data } = useQuery({ queryKey: ['health'], queryFn: () => api<Health>('/api/health', { cache: 'no-store' }), refetchOnMount: 'always', refetchInterval: 30000 })
   return (
     <footer className="foot">
-      <span>OmniPlay{data?.version ? ` (Renplay base ${data.version})` : ''}</span>
+      <span>OmniPlay{data?.omniplayVersion ? ` ${data.omniplayVersion}` : data?.version ? ` (Renplay base ${data.version})` : ''}{data?.revision ? ` · ${data.revision.slice(0, 7)}` : ''}</span>
       <span className="sep" aria-hidden="true">·</span>
       <a href="https://github.com/PhilFox47/OmniPlay#readme" target="_blank" rel="noreferrer">
         Docs

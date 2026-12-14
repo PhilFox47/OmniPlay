@@ -171,7 +171,11 @@ export interface ContentState {
 }
 
 export interface SystemInfo {
+  /** The upstream compatibility version. */
   version: string
+  /** The OmniPlay version and source revision of the running image. */
+  omniplayVersion?: string
+  revision?: string | null
   /** Ren'Py Sync codes: off until an admin turns them on. */
   sync?: { on: boolean; server: string; chosen?: boolean }
   /** The anonymous usage report: on or off, and whether the server fixes it (RENPLAY_TELEMETRY) or an admin chose. */
@@ -367,7 +371,11 @@ export interface SaveImportIndex {
 export interface Health {
   ok: true
   uptime: number
+  /** The upstream compatibility version. */
   version: string
+  /** The OmniPlay version and source revision of the running image. */
+  omniplayVersion?: string
+  revision?: string | null
 }
 
 // ---- sign-in and the person's own account ---------------------------------------------------

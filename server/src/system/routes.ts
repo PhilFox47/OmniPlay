@@ -9,6 +9,7 @@ import { NO_SAVES } from '../saves/folders.js'
 import { log } from '../util/log.js'
 import { dirSize } from '../util/fsx.js'
 import { diskSpace } from '../util/disk.js'
+import { OMNIPLAY_BUILD } from '../util/version.js'
 import type { Services } from '../services.js'
 import type { DeletedSaves, Health, RemovedSaves, RemovedSavesDeleted, SavesMoved, StorageReport, SystemInfo } from '../shared/api.js'
 
@@ -20,7 +21,8 @@ export function createSystemRouter(s: Services): Router {
   const router = Router({ caseSensitive: true, strict: true })
 
   router.get('/health', (_req, res) => {
-    res.json({ ok: true, uptime: process.uptime(), version } satisfies Health)
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ ok: true, uptime: process.uptime(), version, omniplayVersion: OMNIPLAY_BUILD.version, revision: OMNIPLAY_BUILD.revision } satisfies Health)
   })
 
   // ---- storage -----------------------------------------------------------------
@@ -135,6 +137,8 @@ export function createSystemRouter(s: Services): Router {
     const { orphans } = await builds.verify()
     res.json({
       version,
+      omniplayVersion: OMNIPLAY_BUILD.version,
+      revision: OMNIPLAY_BUILD.revision,
       sync: { on: syncCodesOn(db), server: cfg.syncServer, chosen: db.getSetting<unknown>(SYNC_SETTING, null) !== null },
       telemetry: s.telemetry.status(),
       // Where each value comes from: a variable on the server, or the default. No values of secrets.

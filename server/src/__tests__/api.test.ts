@@ -10,6 +10,7 @@ import { loadConfig } from '../config.js'
 import { renderPage } from '../play/routes.js'
 import { cleanRelPath, safeJoin } from '../util/paths.js'
 import { runImport } from '../pipeline/import.js'
+import { OMNIPLAY_BUILD, VERSION } from '../util/version.js'
 
 function zipBuffer(entries: Record<string, Buffer | string>): Promise<Buffer> {
   return new Promise((resolve) => {
@@ -86,6 +87,15 @@ describe('HTTP API', () => {
       app.db.deleteGame('phase-one-rpg')
       rmSync(app.builds.gameDir('phase-one-rpg'), { recursive: true, force: true })
     }
+  })
+
+  it('reports the running fork version separately from its upstream baseline', async () => {
+    const health = await request(app.app).get('/api/health').expect(200)
+    expect(health.headers['cache-control']).toBe('no-store')
+    expect(health.body).toMatchObject({ version: VERSION, omniplayVersion: OMNIPLAY_BUILD.version, revision: OMNIPLAY_BUILD.revision })
+    expect(OMNIPLAY_BUILD.version).toMatch(/^\d+\.\d+\.\d+/)
+    const sys = await request(app.app).get('/api/system').expect(200)
+    expect(sys.body).toMatchObject({ version: VERSION, omniplayVersion: OMNIPLAY_BUILD.version, revision: OMNIPLAY_BUILD.revision })
   })
 
   it('lists games by id with their play URL', async () => {

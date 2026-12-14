@@ -2,6 +2,7 @@
 
 ## Fork policy (takes precedence over inherited notes below)
 
+- Version every feature or fix in `server/omniplay-version.json` (patch for fixes, minor for coherent new feature milestones). GitHub development builds automatically append `-dev.<run number>` and record the full commit SHA. Keep the upstream package version separate; never claim an unpublished build is installed. Stable release input must match the fork version.
 - Develop directly on `dev` during alpha. Do not create feature branches or pull requests unless requested. Never change `main` or publish a stable release without explicit direction.
 - Admins may override display titles and descriptions locally. Store overrides separately from recipe and installation identity, and retain them through updates. This takes precedence over the inherited curated-only policy.
 - OmniPlay is a multi-engine library. Ren'Py is the existing foundation, not a permanent requirement for new features. Keep beta labels until tests demonstrate support.

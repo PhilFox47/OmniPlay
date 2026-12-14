@@ -8,7 +8,8 @@ export function AboutPanel() {
   return (
       <section className="panel stack" style={{ gap: 10 }}>
         <h2 className="h3">About OmniPlay</h2>
-        <p className="small muted">Renplay base version {sys.version} · OmniPlay by PhilFox47</p>
+        <p className="small muted">OmniPlay {sys.omniplayVersion ?? 'version unavailable'} · Renplay base {sys.version}</p>
+        {sys.revision && <p className="small muted" style={{ overflowWrap: 'anywhere' }}>Commit <a className="link" href={`https://github.com/PhilFox47/OmniPlay/commit/${sys.revision}`} target="_blank" rel="noreferrer">{sys.revision}</a></p>}
         <p className="small muted">OmniPlay is an independent fork of Renplay under the MIT license. Game art belongs to its developers.</p>
         <p className="small muted">Usage reporting is disabled in OmniPlay. The upstream catalog and engine downloads remain available.</p>
         <div className="actions" style={{ gap: 16 }}>

@@ -39,6 +39,12 @@ COPY --from=build /src/selector/dist /app/web
 COPY --from=build /src/server/dist /app/server/dist
 COPY --from=build /src/server/node_modules /app/server/node_modules
 COPY --from=build /src/server/package.json /app/server/package.json
+COPY server/omniplay-version.json /app/server/omniplay-version.json
+# Development builds receive the CI run number; an empty suffix is a stable build.
+ARG OMNIPLAY_BUILD_SUFFIX=local
+ARG OMNIPLAY_REVISION=
+RUN node -e 'const fs = require("node:fs"), p = "/app/server/omniplay-version.json", v = JSON.parse(fs.readFileSync(p, "utf8")); const suffix = process.env.OMNIPLAY_BUILD_SUFFIX; if (suffix) v.version += "-" + suffix; v.revision = process.env.OMNIPLAY_REVISION || null; fs.writeFileSync(p, JSON.stringify(v) + "\n")'
+LABEL org.opencontainers.image.revision=$OMNIPLAY_REVISION
 COPY server/catalog.json /app/server/catalog.json
 COPY LICENSE /app/LICENSE
 COPY runtime /app/runtime

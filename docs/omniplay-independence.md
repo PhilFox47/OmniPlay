@@ -1,6 +1,6 @@
 # OmniPlay independence
 
-The fork is developed directly on dev. No stable release is published automatically. The application version remains the upstream base version during alpha so compatibility checks and existing tooling are not disrupted.
+The fork is developed directly on dev. No stable release is published automatically. The upstream package version remains the compatibility baseline. OmniPlay has its own version in `server/omniplay-version.json`. Development images append `-dev.<workflow run number>` automatically and embed the exact Git commit SHA. The footer, About and health endpoint display the running image's version, never the latest repository version. Stable releases use the exact base version from that file; a local Docker build is marked `-local`.
 
 ## Identity and privacy
 
