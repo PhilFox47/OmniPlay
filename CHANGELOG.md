@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Initialize the exact experimental Artemis revision inside its PCM AudioWorklet and scale the game canvas to the available viewport without stretching. Cover the real rolling audio voice and canvas layout in Chromium.
+
 - Propagate the verified experimental Artemis revision profile into worker realms and test the actual glyph painter. Show a redacted diagnostic stack when a trial fails.
 
 - Use a classic worker bootstrap for the experimental Artemis sandbox and queue requests until its modules load. Test an immediate transferred buffer in Chromium.

@@ -46,7 +46,7 @@ const server = createServer(async (req, res) => {
 await new Promise(r=>server.listen(0,'127.0.0.1',r))
 let browser
 try {
-  browser = await chromium.launch({headless:true})
+  browser = await chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required']})
   const page = await browser.newPage()
   page.on('console',m=>{ if(m.type()==='error') console.error(m.text()) })
   page.on('pageerror',e=>console.error(e))
@@ -86,6 +86,51 @@ try {
   assert.equal(glyphs.known.advance,1)
   assert.equal(glyphs.known.width,1)
   assert.match(glyphs.unknown,/Unsupported Artemis executable/)
+  // Exercise the real AudioWorklet, in its own realm. A worker-only test
+  // cannot detect a missing revision profile in the audio rendering thread.
+  const audio = await frame.locator('body').evaluate(async (_, hash) => {
+    const {createArtemisRollingVoice} = await import(new URL('./dist/engines/artemis/browser-rolling-voice.js',location.href).href)
+    const {enableOmniPlay3067Trial} = await import(new URL('./dist/engines/artemis/revision.js',location.href).href)
+    enableOmniPlay3067Trial(true)
+    const context = new AudioContext()
+    let voice, timer
+    const timeout = new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Artemis PCM worklet timed out')),15000)})
+    try {
+      await Promise.race([context.resume(),timeout])
+      if (!context.audioWorklet) throw Error('Expected real AudioWorklet in Chromium')
+      const bytes = new Uint8Array(48000 * 2)
+      const pcm = new Int16Array(bytes.buffer)
+      for (let i=0;i<pcm.length;i++) pcm[i]=Math.round(1000*Math.sin(i/20))
+      voice = await Promise.race([createArtemisRollingVoice(context,{hash,bufferMode:100,resource:{kind:'wave',format:{sampleRate:48000,channels:1,bitsPerSample:16,blockAlign:2},bytes,declaredSize:bytes.length}}),timeout])
+      voice.pause(false)
+      await Promise.race([voice.synchronize(),timeout])
+      await new Promise(resolve=>setTimeout(resolve,150))
+      return {failure:voice.failure?.message,position:voice.position(),sampleRate:voice.sampleRate}
+    } finally {clearTimeout(timer);voice?.dispose();await context.close();enableOmniPlay3067Trial(false)}
+  },trial3067Hash)
+  assert.equal(audio.failure,undefined,JSON.stringify(audio))
+  assert.equal(audio.sampleRate,48000)
+  // Check that the actual player stylesheet scales and centers a native-size
+  // canvas without changing its backing resolution or stretching the picture.
+  const layout = await frame.locator('body').evaluate(()=>{
+    document.querySelector('#controls').hidden=true
+    document.querySelector('#status').hidden=true
+    const surface=document.querySelector('#surface')
+    const panel=document.createElement('section')
+    panel.className='live-player'
+    const canvas=document.createElement('canvas')
+    canvas.width=1280;canvas.height=720
+    panel.append(canvas);surface.append(panel)
+    const rect=canvas.getBoundingClientRect(), parent=surface.getBoundingClientRect()
+    const style=getComputedStyle(canvas)
+    const result={fit:style.objectFit,position:style.objectPosition,dx:Math.abs(rect.x-parent.x),dy:Math.abs(rect.y-parent.y),dw:Math.abs(rect.width-parent.width),dh:Math.abs(rect.height-parent.height),width:canvas.width,height:canvas.height}
+    panel.remove()
+    return result
+  })
+  assert.equal(layout.fit,'contain')
+  assert.equal(layout.position,'50% 50%')
+  assert.ok(Math.max(layout.dx,layout.dy,layout.dw,layout.dh)<1,JSON.stringify(layout))
+  assert.equal(layout.width,1280);assert.equal(layout.height,720)
   await page.evaluate(()=>document.querySelector('#trial').contentWindow.postMessage({type:'renplay:flush',id:'probe'},'*'))
   await page.waitForFunction(()=>window.messages.some(m=>m.data?.type==='renplay:flushed'&&m.data.id==='probe'&&m.data.ok===true))
   console.log('Packaged Artemis runtime mounted synthetic archive in an opaque sandbox, worker and parent bridge verified.')
