@@ -678,7 +678,7 @@
   if (cfg.engineBase) {
     var prevLocate = Module.locateFile
     Module.locateFile = function (path, prefix) {
-      if (/^renpy\.(wasm|data)$/.test(path)) return cfg.engineBase + path
+      if (/^renpy\.(wasm|data)$/.test(path) || (cfg.legacy && /^(index\.wasm|pythonhome\.data|pyapp\.data)$/.test(path))) return cfg.engineBase + path
       return prevLocate ? prevLocate(path, prefix) : prefix + path
     }
   }
@@ -737,7 +737,7 @@
 
   function preRun() {
     try {
-      speedUpFs()
+      if (!cfg.legacy) speedUpFs()
     } catch (e) {
       console.warn('[renplay] FS speedups not applied', e)
     }
@@ -757,23 +757,25 @@
         callback(null)
       }, 0)
     }
-    Module.addRunDependency('renplay-caches')
+    var addDependency = Module.addRunDependency || window.addRunDependency
+    var removeDependency = Module.removeRunDependency || window.removeRunDependency
+    addDependency('renplay-caches')
     cachesReady.then(function () {
       try {
         restoreCaches()
       } catch (e) {
         console.warn('[renplay] could not restore caches', e)
       }
-      Module.removeRunDependency('renplay-caches')
+      removeDependency('renplay-caches')
     })
-    Module.addRunDependency('renplay-saves')
+    addDependency('renplay-saves')
     boot()
       .catch(function (e) {
         console.error('[renplay] save restore failed', e)
         state.ready = true
       })
       .then(function () {
-        Module.removeRunDependency('renplay-saves')
+        removeDependency('renplay-saves')
       })
   }
 
@@ -1053,7 +1055,7 @@
     })
   }
 
-  if (cfg.engineBase) {
+  if (cfg.engineBase && !cfg.legacy) {
     Module.instantiateWasm = function (imports, receive) {
       var plain = function () {
         return origFetch(cfg.engineBase + 'renpy.wasm', { credentials: 'same-origin' })
@@ -1570,7 +1572,7 @@
     }
     var origPrint = Module.print
     Module.print = function (s) {
-      if (typeof s === 'string' && s.indexOf('Loading script') === 0) {
+      if (!cfg.legacy && typeof s === 'string' && s.indexOf('Loading script') === 0) {
         // Synchronous: Ren'Py reads the scripts only after this returns.
         try {
           restoreScripts()
@@ -1588,7 +1590,7 @@
       post('ready')
       padsReady()
       setTimeout(verifySaveDir, 500)
-      setTimeout(uploadCaches, 10000)
+      if (!cfg.legacy) setTimeout(uploadCaches, 10000)
     }
 
     // Ren'Py's own reports, put on the one progress: unpacking the game, then loading its scripts.

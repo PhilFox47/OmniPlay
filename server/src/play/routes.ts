@@ -4,7 +4,7 @@ import express, { Router, type NextFunction, type Request, type Response } from 
 import { viewer } from '../accounts/context.js'
 import { BUILD_RE, baseOf, modBuild } from '../games/builds.js'
 import { isWebGame, type GameRow } from '../db.js'
-import { ENGINE_FILES } from '../engines.js'
+import { ENGINE_FILES, engineBrowserFiles } from '../engines.js'
 import { PackReader } from '../pipeline/pack.js'
 import { isPresplash } from '../pipeline/project.js'
 import { HttpError, assertSlug, cleanRelPath, isSlug } from '../util/paths.js'
@@ -86,10 +86,10 @@ export function createPlayRouter(s: Services): Router {
     const files: Array<{ url: string; bytes: number }> = [
       { url: page, bytes: 0 },
       { url: `/renplay/runtime.js?v=${runtimeVersion}`, bytes: 0 },
-      ...(await Promise.all([ENGINE_FILES.pre, ENGINE_FILES.main, ENGINE_FILES.wasm, ENGINE_FILES.data].map(async (n) => ({ url: `/engine/${game.engine}/${n}`, bytes: await size(join(engine, n)) })))),
+      ...(await Promise.all(engineBrowserFiles(game.engine).map(async (n) => ({ url: `/engine/${game.engine}/${n}`, bytes: await size(join(engine, n)) })))),
     ]
     const presplash = content.blurs(game) ? null : await findPresplash(builds.dir(id, base))
-    files.push(presplash ? { url: `${page}${presplash}`, bytes: await size(at(base, presplash)) } : { url: `/engine/${game.engine}/${ENGINE_FILES.presplash}`, bytes: await size(join(engine, ENGINE_FILES.presplash)) })
+    if (presplash || !game.engine.startsWith('7.')) files.push(presplash ? { url: `${page}${presplash}`, bytes: await size(at(base, presplash)) } : { url: `/engine/${game.engine}/${ENGINE_FILES.presplash}`, bytes: await size(join(engine, ENGINE_FILES.presplash)) })
     files.push({ url: `${page}game.zip`, bytes: await size(at(game.build, 'game.zip'), at(base, 'game.zip')) })
     for (const c of await builds.caches(id, game.build)) {
       files.push({ url: `${page}cache/${c.name.split('/').map(encodeURIComponent).join('/')}?v=${encodeURIComponent(c.v)}`, bytes: await size(at(game.build, `cache/${c.name}`), at(base, `cache/${c.name}`)) })
@@ -333,11 +333,13 @@ export function renderPage(template: string, o: PageOptions): string {
     screen: o.screen,
     title: o.title,
     engineBase: `/engine/${o.engine}/`,
-    caches: o.caches,
+    caches: o.engine.startsWith('7.') ? [] : o.caches,
+    ...(o.engine.startsWith('7.') ? { legacy: true } : {}),
   }
-  const boot =
+  const bridge =
     `<script>window.__renplay=${JSON.stringify(config).replace(/</g, '\\u003c')};</script>` +
-    `<script src="/renplay/runtime.js?v=${o.runtimeVersion}"></script>` +
+    `<script src="/renplay/runtime.js?v=${o.runtimeVersion}"></script>`
+  const boot = bridge +
     `<script src="/engine/${o.engine}/${ENGINE_FILES.pre}"></script>` +
     `<script>window.__renplayLate && window.__renplayLate()</script>`
 
@@ -347,9 +349,22 @@ export function renderPage(template: string, o: PageOptions): string {
   out = out.replace(/<link[^>]+rel="(manifest|icon|apple-touch-icon)"[^>]*>\s*/gi, '')
   out = out.replace(/navigator\.serviceWorker\.register\(/g, '(function () { return Promise.resolve() })(')
   out = out.replace(/(<img[^>]*id="presplash"[^>]*src=)"[^"]*"/i, `$1"${esc(o.presplash)}"`)
-  out = out.replace(scriptTag(ENGINE_FILES.pre), boot)
-  // renpy.js is started by the runtime once the engine is downloaded.
-  out = out.replace(scriptTag(ENGINE_FILES.main), '')
+  if (o.engine.startsWith('7.')) {
+    // The legacy shell defines Module first, then registers its two data
+    // packages, then starts index.js. Keep its official loading sequence.
+    const data = scriptTag('pythonhome-data.js')
+    const app = scriptTag('pyapp-data.js')
+    const main = scriptTag('index.js')
+    if (!data.test(out) || !app.test(out) || !main.test(out)) throw new Error('Unsupported Ren’Py 7 web page template')
+    const absolute = (tag: string, file: string) => tag.replace(file, config.engineBase + file)
+    out = out.replace(data, tag => bridge + absolute(tag, 'pythonhome-data.js'))
+    out = out.replace(app, tag => absolute(tag, 'pyapp-data.js'))
+    out = out.replace(main, tag => '<script>window.__renplayLate && window.__renplayLate()</script>' + absolute(tag, 'index.js'))
+  } else {
+    out = out.replace(scriptTag(ENGINE_FILES.pre), boot)
+    // renpy.js is started by the runtime once the engine is downloaded.
+    out = out.replace(scriptTag(ENGINE_FILES.main), '')
+  }
   out = out.replace(/<meta name="viewport"[^>]*>/i, '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">')
   // Ren'Py's own menu imports and exports browser-local saves, which renplay
   // replaces with saves on the server; the player has its own controls. The

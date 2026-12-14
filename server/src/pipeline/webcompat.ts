@@ -35,7 +35,9 @@ python early:
         import threading
         import types
 
-        if not renpy.emscripten:
+        # The legacy engine already runs Python 2.7; do not install Python 3
+        # syntax, importlib, or builtins compatibility hooks there.
+        if not renpy.emscripten or sys.version_info[0] < 3:
             return
 
         try:

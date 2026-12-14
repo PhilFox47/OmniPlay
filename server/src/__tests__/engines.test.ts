@@ -38,6 +38,7 @@ function store(index: object[], defaultEngine = '', installed: string[] = []): E
 }
 
 const index = [entry('8.6.0', { prerelease: true }), entry('8.5.3'), entry('8.4.1'), entry('7.8.0')]
+const legacyEntry = entry('7.8.7', { python: 2, files: Object.fromEntries(['index.html','index.js','index.wasm','pythonhome-data.js','pythonhome.data','pyapp-data.js','pyapp.data','renpy.zip'].map(n => [n, { size: 1, sha256: '0', url: `http://engines.test/${n}` }])) })
 
 it('builds a game made with an older Ren’Py on the newest stable engine, not on a pre-release', async () => {
   const engines = store(index)
@@ -76,4 +77,13 @@ it('treats an index without the prerelease field as all stable', async () => {
 it('counts an installed engine that the index does not list as stable', async () => {
   const engines = store([entry('8.5.3')], '', ['8.6.0'])
   expect(await engines.pick(undefined, '8.3.4.24120703')).toBe('8.6.0')
+})
+
+it('chooses the native Python 2 engine for Ren’Py 6/7 and Python 2 distributions while retaining the modern default', async () => {
+  const engines = store([...index, legacyEntry])
+  expect(await engines.pick(undefined, '6.99.12.4')).toBe('7.8.7')
+  expect(await engines.pick(undefined, '7.4.11.2')).toBe('7.8.7')
+  expect(await engines.pick(undefined, undefined, 2)).toBe('7.8.7')
+  expect(await engines.pick(undefined, '8.3.4')).toBe('8.5.3')
+  expect(await engines.pick('8.5.3', '7.4.11')).toBe('8.5.3')
 })

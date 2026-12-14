@@ -133,8 +133,8 @@ export function pythonOf(paths: string[], root: string): 2 | 3 | undefined {
   for (const p of paths) {
     if (!p.startsWith(`${root}lib/`)) continue
     const dir = p.slice(root.length + 4).split('/')[0]!
-    if (/^(python2|py2-)/.test(dir)) py2 = true
-    else if (/^(python3|py3-)/.test(dir)) py3 = true
+    if (/^(python2|py2-)/.test(dir) || /(?:^|\/)(?:lib)?python(?:2\.\d|2\d)(?:[.\/]|$)/i.test(p.slice(root.length))) py2 = true
+    else if (/^(python3|py3-)/.test(dir) || /(?:^|\/)(?:lib)?python(?:3\.\d|3\d+)(?:[.\/]|$)/i.test(p.slice(root.length))) py3 = true
   }
   return py3 ? 3 : py2 ? 2 : undefined
 }

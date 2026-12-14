@@ -6,7 +6,7 @@ import FileBrowser from '../components/FileBrowser'
 import ActionBar from '../components/ActionBar'
 import InstallButton from '../components/InstallButton'
 import { PlayPane } from './PlayPane'
-import { Pill, Bar, IconBtn } from '../lantern/controls'
+import { Pill, Bar, IconBtn, Seg } from '../lantern/controls'
 import { Tabs, panelId, tabId } from '../lantern/Tabs'
 import Stage, { travelToDoor } from '../lantern/Stage'
 import { useRoom } from '../lantern/Room'
@@ -237,6 +237,7 @@ function Details({ game, section, onChangeArt }: { game: Game; section: 'details
   const [confirm, setConfirm] = useState<null | 'uninstall' | 'forget' | 'download'>(null)
   const [reinstall, setReinstall] = useState(false)
   const [reapply, setReapply] = useState(true)
+  const [reinstallEngine, setReinstallEngine] = useState('')
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['game', game.id] })
     void qc.invalidateQueries({ queryKey: ['games'] })
@@ -446,7 +447,7 @@ function Details({ game, section, onChangeArt }: { game: Game; section: 'details
             variant="p"
             onClick={async () => {
               setReinstall(false)
-              await act(() => post(`/api/games/${game.id}/reinstall`, { reapplyMods: reapply }), 'Installing in the background')
+              await act(() => post(`/api/games/${game.id}/reinstall`, { reapplyMods: reapply, ...(reinstallEngine ? { engine: reinstallEngine } : {}) }), 'Installing in the background')
             }}
           >
             Start
@@ -454,6 +455,15 @@ function Details({ game, section, onChangeArt }: { game: Game; section: 'details
         }
       >
         <p className="small muted" style={{ marginBottom: 16 }}>Rebuilds the game from {game.source.archive}. Saves are not touched.</p>
+        {isRenpy(game) && <div className="stack" style={{ marginBottom: 16 }}>
+          <span className="label">Browser runtime</span>
+          <Seg value={reinstallEngine} onChange={setReinstallEngine} scroll options={[
+            { value: '', label: game.engine ? 'Keep current' : 'Automatic' },
+            { value: '7.8.7', label: '7.8.7 · Python 2' },
+            { value: '8.5.3', label: '8.5.3 · Python 3' },
+          ]} />
+          <p className="xs muted">Legacy mode is experimental. Back up your saves before changing Python generations; old saves may be incompatible.</p>
+        </div>}
         {game.mods.files > 0 && <Switch checked={reapply} onChange={setReapply} label="Re-apply my mods" hint="Off moves your mod files aside instead of applying them to the fresh install." />}
       </Sheet>
 

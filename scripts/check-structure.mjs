@@ -16,7 +16,7 @@ const SHARED = join(SERVER, 'shared')
 const MAX_LINES = 600
 const LARGER = {
   'selector/src/index.css': 2256,
-  'runtime/renplay-runtime.js': 1638,
+  'runtime/renplay-runtime.js': 1645, // Legacy Emscripten save dependency and loader hooks.
   'server/src/art/store.ts': 839,
 }
 
@@ -39,7 +39,8 @@ const LARGER = {
 // Artemis PF8 recognition and blocked-import regression coverage.
 // Experimental native resource isolation regression coverage.
 // Native Artemis account isolation, snapshot validation and conflict regression coverage.
-const TEST_LINES = 16005
+// Native Python 2 engine selection and legacy browser loader regression coverage.
+const TEST_LINES = 16035
 const TEST_ROOM = 100
 
 const problems = []

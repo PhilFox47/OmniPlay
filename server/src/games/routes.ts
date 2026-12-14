@@ -103,7 +103,7 @@ export function createGamesRouter(deps: Services): Router {
       source: { kind: 'archive', path: src.archive },
       game: g.id,
       recipeId: g.recipe_id || undefined,
-      engine: typeof req.body?.engine === 'string' ? req.body.engine : undefined,
+      engine: typeof req.body?.engine === 'string' && req.body.engine ? req.body.engine : undefined,
       reapplyMods: !!req.body?.reapplyMods,
     })
     if (g.status !== 'installed') db.updateGame(g.id, { status: 'installing' })

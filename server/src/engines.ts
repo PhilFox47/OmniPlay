@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
-import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { Config } from './config.js'
@@ -45,6 +46,16 @@ export const ENGINE_FILES = {
   presplash: 'web-presplash.jpg',
 }
 const REQUIRED = Object.values(ENGINE_FILES)
+const LEGACY_FILES = ['index.html', 'index.js', 'index.wasm', 'pythonhome-data.js', 'pythonhome.data', 'pyapp-data.js', 'pyapp.data', 'renpy.zip']
+export const LEGACY_ENGINE = '7.8.7'
+const BUNDLED_LEGACY = fileURLToPath(new URL('../../legacy-engines/7.8.7/', import.meta.url))
+const legacy = (version: string) => version.startsWith('7.')
+const required = (version: string) => legacy(version) ? LEGACY_FILES : REQUIRED
+
+/** The Python 2 web port is not the Ren'Py 8 Emscripten distribution. */
+export function engineBrowserFiles(version: string): string[] {
+  return legacy(version) ? LEGACY_FILES.filter(f => f !== 'index.html' && f !== 'renpy.zip') : [ENGINE_FILES.pre, ENGINE_FILES.main, ENGINE_FILES.wasm, ENGINE_FILES.data]
+}
 const INDEX_KEY = 'engines_index'
 const INDEX_MAX_AGE = 6 * 3600_000
 const VERSION_RE = /^\d+\.\d+(\.\d+)*$/
@@ -73,6 +84,7 @@ export class EngineStore {
     private readonly cfg: Config,
     private readonly db: Db,
     private readonly purger: Purger,
+    private readonly legacyBundle = BUNDLED_LEGACY,
   ) {}
 
   dir(version: string): string {
@@ -80,21 +92,41 @@ export class EngineStore {
     return join(this.cfg.enginesDir, version)
   }
 
+  private async bundled(): Promise<EngineEntry | null> {
+    try {
+      const manifest = JSON.parse(await readFile(join(this.legacyBundle, 'manifest.json'), 'utf8')) as EngineEntry
+      if (manifest.version !== LEGACY_ENGINE || manifest.python !== 2 || !LEGACY_FILES.every(n => manifest.files?.[n])) throw new Error('Invalid bundled Ren’Py 7 manifest')
+      return { ...manifest, files: Object.fromEntries(Object.entries(manifest.files).map(([name, file]) => [name, { ...file, url: 'bundled:' + name }])) }
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null
+      throw e
+    }
+  }
+
+  private async withBundled(engines: EngineEntry[]): Promise<EngineEntry[]> {
+    const bundled = await this.bundled()
+    return bundled ? [...engines.filter(e => e.version !== bundled.version), bundled] : engines
+  }
+
   async available(force = false): Promise<EngineEntry[]> {
     this.index ??= this.db.getSetting<{ at: number; engines: EngineEntry[] } | null>(INDEX_KEY, null)
-    if (!force && this.index && Date.now() - this.index.at < INDEX_MAX_AGE) return this.index.engines
+    if (!force && this.index && Date.now() - this.index.at < INDEX_MAX_AGE) return this.withBundled(this.index.engines)
     try {
       const res = await fetch(this.cfg.enginesUrl, { signal: AbortSignal.timeout(15_000), headers: renplayHeaders(this.cfg.enginesUrl) })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const idx = (await res.json()) as EngineIndex
       const listed = [...(idx.engines ?? []), ...(idx.prereleases ?? []).map((e) => ({ ...e, prerelease: true }))]
-      const engines = listed.filter((e) => VERSION_RE.test(e.version) && REQUIRED.every((f) => e.files?.[f]?.url))
+      const engines = listed.filter((e) => VERSION_RE.test(e.version) && required(e.version).every((f) => e.files?.[f]?.url))
       this.index = { at: Date.now(), engines }
       this.db.setSetting(INDEX_KEY, this.index)
     } catch (e) {
-      if (!this.index) throw new Error(`Cannot load the engine index from ${this.cfg.enginesUrl}: ${(e as Error).message}`)
+      if (!this.index) {
+        const bundled = await this.bundled()
+        if (bundled) return [bundled]
+        throw new Error(`Cannot load the engine index from ${this.cfg.enginesUrl}: ${(e as Error).message}`)
+      }
     }
-    return this.index.engines
+    return this.withBundled(this.index.engines)
   }
 
   async installed(): Promise<Array<{ version: string; bytes: number }>> {
@@ -118,7 +150,7 @@ export class EngineStore {
    * A pre-release engine is picked only for a game made with a newer Ren'Py
    * than every stable engine, and then the lowest one that is new enough.
    */
-  async pick(requested: string | undefined, gameRenpy: string | undefined): Promise<string> {
+  async pick(requested: string | undefined, gameRenpy: string | undefined, python?: 2 | 3): Promise<string> {
     const engines = await this.available().catch(() => [] as EngineEntry[])
     const installed = (await this.installed()).map((e) => e.version)
     const known = new Set([...engines.map((e) => e.version), ...installed])
@@ -129,9 +161,12 @@ export class EngineStore {
       if (!known.has(want)) throw new Error(`Engine ${want} is not available (have: ${[...known].join(', ') || 'none'})`)
       return want
     }
-    // Games made with Ren'Py 7 or older run on the Ren'Py 8 engine: Ren'Py 8
-    // loads their scripts, and most of their Python also runs on Python 3.
-    const major = Math.max(8, Number((gameRenpy ?? '8').split('.')[0]) || 8)
+    // Prefer a real Python 2 engine for known legacy games. Keep the old 8.x
+    // fallback for source-only deployments without a bundled/indexed 7 pack.
+    const sourceMajor = Number((gameRenpy ?? '').split('.')[0]) || undefined
+    const wantsLegacy = python === 2 || (sourceMajor !== undefined && sourceMajor <= 7 && python !== 3)
+    const hasLegacy = [...known].some(legacy)
+    const major = wantsLegacy && hasLegacy ? 7 : Math.max(8, sourceMajor ?? 8)
     const inMajor = [...known].filter((v) => Number(v.split('.')[0]) === major).sort(cmp)
     const stable = inMajor.filter((v) => !prereleases.has(v))
     const best = stable[stable.length - 1]
@@ -161,7 +196,8 @@ export class EngineStore {
   }
 
   private async download(version: string, ctx?: JobContext): Promise<string> {
-    const entry = (await this.available()).find((e) => e.version === version)
+    const bundled = version === LEGACY_ENGINE ? await this.bundled() : null
+    const entry = bundled ?? (await this.available()).find((e) => e.version === version)
     if (!entry) throw new Error(`Engine ${version} is not in the engine index`)
     const dir = this.dir(version)
     const tmp = `${dir}.tmp-${Date.now().toString(36)}`
@@ -172,6 +208,15 @@ export class EngineStore {
       let done = 0
       for (const [name, f] of files) {
         if (!/^[A-Za-z0-9._-]+$/.test(name)) continue
+        if (bundled) {
+          const source = join(this.legacyBundle, name)
+          const data = await readFile(source)
+          if (data.length !== f.size || createHash('sha256').update(data).digest('hex') !== f.sha256) throw new Error(`Bundled engine file ${name} does not match its checksum`)
+          await copyFile(source, join(tmp, name))
+          done += data.length
+          ctx?.progress(`Installing Ren'Py ${version} engine`, total ? done / total : 0)
+          continue
+        }
         ctx?.log(`Downloading engine ${version}: ${name}`)
         const res = await fetch(f.url, { signal: ctx?.signal, redirect: 'follow', headers: renplayHeaders(f.url) })
         if (!res.ok || !res.body) throw new Error(`Engine download failed: HTTP ${res.status} for ${name}`)

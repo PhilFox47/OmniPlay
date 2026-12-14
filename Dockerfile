@@ -9,6 +9,12 @@ RUN node omniplay-lab/prepare-trial.mjs && npm ci --no-audit --no-fund && npm ru
  && node --test tests/artemis-formats.test.mjs tests/artemis-execution.test.mjs omniplay-lab/mount.test.mjs omniplay-lab/trial.test.mjs omniplay-lab/save-store.test.mjs \
  && node omniplay-lab/prepare-integrated.mjs
 
+# Official legacy SDK runs only on the build host, never on a game upload.
+FROM --platform=$BUILDPLATFORM node:24-bookworm AS renpy-legacy
+RUN apt-get update -qq && apt-get install -y --no-install-recommends curl ca-certificates bzip2 unzip python3 libgl1 libx11-6 libxext6 libxi6 libxrender1 libxfixes3 libxrandr2 libxcursor1 libasound2 libpulse0 libfontconfig1 libfreetype6 libglib2.0-0 libsm6 libice6 && rm -rf /var/lib/apt/lists/*
+COPY experiments/renpy-legacy/build-pack.sh /tmp/build-legacy-pack.sh
+RUN bash /tmp/build-legacy-pack.sh /legacy-engines/7.8.7
+
 FROM node:24-trixie-slim AS build
 WORKDIR /src
 
@@ -59,6 +65,7 @@ COPY server/catalog.json /app/server/catalog.json
 COPY LICENSE /app/LICENSE
 COPY runtime /app/runtime
 COPY --from=artemis /reference/omniplay-integrated /app/artemis-runtime
+COPY --from=renpy-legacy /legacy-engines /app/legacy-engines
 # The image keeps its own files in /app/deploy, where they have always been.
 COPY image/nginx.conf.template image/entrypoint.sh /app/deploy/
 RUN chmod +x /app/deploy/entrypoint.sh

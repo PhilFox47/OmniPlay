@@ -152,10 +152,14 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
     if (layout.kind === 'web') throw new Error('This is a web build. Use the game’s PC download. Renplay builds the web version itself.')
 
     // 4. Engine, from the recipe or the game's own Ren'Py version.
-    const gameRenpy = await renpyVersionOf((p) => src!.entries.find((e) => e.path === layout.root + p), pythonOf(src.entries.map((e) => e.path), layout.root))
-    const engine = await engines.pick(p.engine ?? settings.engine, gameRenpy ?? match?.release?.madeWith)
+    const python = pythonOf(src.entries.map((e) => e.path), layout.root)
+    const gameRenpy = await renpyVersionOf((p) => src!.entries.find((e) => e.path === layout.root + p), python)
+    const previousEngine = (p.game ? db.getGame(p.game) : match ? db.gameByRecipe(match.recipe.id) : null)?.engine
+    const engine = await engines.pick(p.engine ?? (previousEngine || settings.engine), gameRenpy ?? match?.release?.madeWith, python)
+    const legacy = engine.startsWith('7.')
+    if (legacy) ctx.log('Experimental native Python 2.7 browser runtime. Ren’Py 6 games run through Ren’Py 7 compatibility; some older scripts and platform-specific libraries may still fail.')
     ctx.log(`Game made with Ren'Py ${gameRenpy ?? 'unknown'}; building with engine ${engine}`)
-    if (gameRenpy && Number(gameRenpy.split('.')[0]) < Number(engine.split('.')[0])) {
+    if (!legacy && gameRenpy && Number(gameRenpy.split('.')[0]) < Number(engine.split('.')[0])) {
       ctx.log(`Made with an older Ren'Py: most such games work on the newer engine, but Python 2 code in the game can fail while playing. Report problems to the catalog.`)
     }
     const engineDir = await engines.ensure(engine, ctx)
@@ -196,7 +200,7 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
       res = await extractProject(src, layout.root, staging, policy, imageConcurrency(cfg.imageConcurrency), ctx, rules, { assets, zip: zipPack, skip }, excluder(settings.exclude))
       // The zip pack is read back, so everything must be on disk first.
       await zipPack.close()
-      const aside = await setSourcesAside(join(work, 'zip.pack'), zipPack, assets)
+      const aside = legacy ? 0 : await setSourcesAside(join(work, 'zip.pack'), zipPack, assets)
       if (aside) ctx.log(`${aside} scripts load from the game's compiled .rpyc files; their .rpy sources stay in the build for mods`)
     } finally {
       await Promise.allSettled([assets.close(), zipPack.close()])
@@ -217,6 +221,8 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
     // 6. Game id: the existing game, the recipe, or the title.
     const existing = existingGame(db, p.game, match?.recipe.id, saveDir)
     if (p.game && !existing) throw new HttpError(404, `Game ${p.game} not found`)
+    if (existing?.family === 'artemis') throw new HttpError(409, 'Cannot replace an Artemis game with Ren’Py')
+    if (existing?.engine && existing.engine.split('.')[0] !== engine.split('.')[0] && !p.engine) throw new HttpError(409, 'Changing Python generations may make existing saves incompatible. Choose the engine explicitly in Reinstall.')
     const id = existing?.id ?? (match && !db.getGame(match.recipe.id) ? match.recipe.id : builds.uniqueId(match?.recipe.title || meta.title || basename(archivePath).replace(/\.[^.]+$/, '')))
     if (!isSlug(id)) throw new Error(`Invalid game id ${id}`)
 
@@ -496,9 +502,8 @@ export async function inspectArchive(path: string): Promise<ArchiveInfo> {
 /** The game's Ren'Py version from its renpy/ folder (see renpyVersionFromVc). */
 async function renpyVersionOf(find: (path: string) => SourceEntry | undefined, python?: 2 | 3): Promise<string | undefined> {
   const vc = find('renpy/vc_version.py')
-  if (!vc) return undefined
   const text = async (e: SourceEntry) => (await readAll(await e.open(), 1 << 20)).toString('utf-8')
-  const src = await text(vc)
+  const src = vc ? await text(vc) : ''
   const init = vcNeedsInit(src) ? find('renpy/__init__.py') : undefined
   return renpyVersionFromVc(src, init ? await text(init) : undefined, python)
 }
