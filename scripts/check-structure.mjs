@@ -41,7 +41,8 @@ const LARGER = {
 // Native Artemis account isolation, snapshot validation and conflict regression coverage.
 // Native Python 2 engine selection and legacy browser loader regression coverage.
 // Preserve character resources and protect detected Python generation from defaults.
-const TEST_LINES = 16040
+// Preserve diagnostics when the legacy runtime exits before its first frame.
+const TEST_LINES = 16050
 const TEST_ROOM = 100
 
 const problems = []

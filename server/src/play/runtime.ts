@@ -24,7 +24,7 @@ export function readRuntimes(): Runtimes {
   const player = read('renplay-player.js')
   const wrap = (own: string) =>
     `;(function () {\n'use strict'\n// A page that loads the runtime twice keeps the first.\nif (window.__renplayPlayer) return\nwindow.__renplayPlayer = true\n${player}\n${own}\n})()\n`
-  const renpy = wrap(read('renplay-runtime.js'))
+  const renpy = wrap(read('renplay-legacy-errors.js') + '\n' + read('renplay-runtime.js'))
   // Inside a script tag: a closing tag in the text would end it.
   const html = `${read('vendor/fake-indexeddb.js')}\n;\n${wrap(read('renplay-html.js'))}`.replace(/<\/script/gi, '<\\/script')
   return { renpy, html, version: createHash('sha1').update(renpy).digest('hex').slice(0, 10) }

@@ -54,6 +54,7 @@ export default function Door({
   const hero = formatFor(game.art, 'hero')
   const art = (!hidden && hero?.url1x) || hashUrl(hero?.thumbhash)
   const [settling, setSettling] = useState(false)
+  const [copiedError, setCopiedError] = useState<string | null>(null)
   useEffect(() => {
     const t = takeTravel(game.id)
     if (!t) return
@@ -91,7 +92,8 @@ export default function Door({
         </div>
         {failed ? (
           <div className="stack" style={{ marginTop: 14, alignItems: 'flex-start', gap: 10 }}>
-            <p className="red small">{failed}</p>
+            <p className="red small" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: '30vh', overflow: 'auto', userSelect: 'text' }}>{failed}</p>
+            <Pill onClick={() => { void navigator.clipboard?.writeText(failed).then(() => setCopiedError(failed)).catch(() => setCopiedError(null)) }}>{copiedError === failed ? 'Copied' : 'Copy error'}</Pill>
             <Pill onClick={onRetry}>Try again</Pill>
           </div>
         ) : (

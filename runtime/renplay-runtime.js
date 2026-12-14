@@ -8,8 +8,7 @@
  *   Ren'Py makes (it calls FS.syncfs after each save) is uploaded right away.
  *   A per-browser IndexedDB copy keeps unsent changes across reloads and lets
  *   the game start when the server is unreachable.
- * - Caches game.zip in Cache Storage (build URLs are versioned).
- * - Serves the shared engine files and bridges fullscreen/exit to the player.
+ * - Caches immutable builds and bridges the engine to the player.
  */
 ;(function () {
   'use strict'
@@ -1584,8 +1583,10 @@
       return origPrint ? origPrint.apply(this, arguments) : console.log(s)
     }
 
+    var errors = cfg.legacy ? legacyErrors(Module) : null
     var origPresplashEnd = window.presplashEnd
     window.presplashEnd = function () {
+      if (errors) errors.ready()
       if (origPresplashEnd) origPresplashEnd()
       post('ready')
       padsReady()
@@ -1593,7 +1594,6 @@
       if (!cfg.legacy) setTimeout(uploadCaches, 10000)
     }
 
-    // Ren'Py's own reports, put on the one progress: unpacking the game, then loading its scripts.
     var origProgress = window.progress
     window.progress = function (done, total) {
       if (origProgress) origProgress(done, total)
@@ -1603,7 +1603,7 @@
     var origAtExit = window.atExit
     window.atExit = function () {
       flush(4000).then(function () {
-        if (inFrame) post('exited')
+        if (inFrame && !(errors && errors.exited())) post('exited')
         else if (origAtExit) origAtExit()
       })
     }

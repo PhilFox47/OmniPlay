@@ -32,6 +32,14 @@ function page(stored: Record<string, string> = {}) {
 }
 
 describe('the runtime both kinds of game share', () => {
+  it('reports an early legacy engine exit with its diagnostics instead of losing the error screen', () => {
+    const source = readFileSync(new URL('../../../runtime/renplay-legacy-errors.js', import.meta.url), 'utf-8')
+    const p = page()
+    Object.assign(p.window, { inFrame: true, post: (type: string, data: object) => p.sent.push({ type, ...data }), console: { error() {} } })
+    runInNewContext(source + "\\nvar m = {}; var errors = legacyErrors(m); m.printErr('ImportError: sets'); errors.exited();", p.window)
+    expect(p.sent).toEqual([{ type: 'error', message: expect.stringContaining('ImportError: sets') }])
+  })
+
   it('is served with Ren\'Py\'s runtime in one function: nothing global, Renplay\'s keys caught first, muted from the stored choice', async () => {
     const root = mkdtempSync(join(tmpdir(), 'renplay-runtime-'))
     process.env['DATA_DIR'] = join(root, 'data')

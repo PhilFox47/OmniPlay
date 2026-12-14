@@ -232,7 +232,7 @@ export default function Player() {
           navigate(`/game/${gameId}`)
           break
         case 'renplay:error':
-          if (typeof d.message === 'string') setFailed(d.message)
+          if (typeof d.message === 'string') { setFailed(d.message); setReady(false) }
           break
         case 'renplay:menu':
           // The controller's Menu button in the game.
@@ -448,7 +448,7 @@ export default function Player() {
       </div>
 
       {/* The door: the stage's art grown to the viewport while the game loads. */}
-      <Door game={game} ready={ready || (portrait && !portraitOk)} resume={resume ? resumeName : null} progress={progress} loadPct={loadPct} failed={failed} slow={slow} sandboxed={sandboxed} muted={muted} onMute={toggleMute} fsMode={fsMode} fullscreen={fullscreen} onFullscreen={() => void toggleFullscreen()} onBack={() => (progress ? void exit() : navigate(`/game/${gameId}`))} insets={insets} onRetry={() => { setFailed(null); setProgress(null); setAttempt((n) => n + 1) }} onShowGame={() => setReady(true)} />
+      <Door game={game} ready={!failed && (ready || (portrait && !portraitOk))} resume={resume ? resumeName : null} progress={progress} loadPct={loadPct} failed={failed} slow={slow} sandboxed={sandboxed} muted={muted} onMute={toggleMute} fsMode={fsMode} fullscreen={fullscreen} onFullscreen={() => void toggleFullscreen()} onBack={() => (progress ? void exit() : navigate(`/game/${gameId}`))} insets={insets} onRetry={() => { setFailed(null); setReady(false); setProgress(null); setAttempt((n) => n + 1) }} onShowGame={() => setReady(true)} />
 
       {exiting && (
         <div className="absolute inset-0 z-50 flex animate-fade-in flex-col items-center justify-center gap-3 bg-[rgba(0,0,0,0.7)] backdrop-blur-sm">
