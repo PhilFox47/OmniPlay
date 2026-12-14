@@ -40,6 +40,7 @@ COPY --from=build /src/server/dist /app/server/dist
 COPY --from=build /src/server/node_modules /app/server/node_modules
 COPY --from=build /src/server/package.json /app/server/package.json
 COPY server/catalog.json /app/server/catalog.json
+COPY LICENSE /app/LICENSE
 COPY runtime /app/runtime
 # The image keeps its own files in /app/deploy, where they have always been.
 COPY image/nginx.conf.template image/entrypoint.sh /app/deploy/

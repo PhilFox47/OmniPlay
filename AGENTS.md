@@ -5,6 +5,7 @@
 - Develop directly on `dev` during alpha. Do not create feature branches or pull requests unless requested. Never change `main` or publish a stable release without explicit direction.
 - OmniPlay is a multi-engine library. Ren'Py is the existing foundation, not a permanent requirement for new features. Keep beta labels until tests demonstrate support.
 - Preserve the Renplay database, save directories, build paths, API and configuration contracts for rollback. Never run two writers against the same library. Do not change the compatibility floor during alpha.
+- Usage reporting is disabled in OmniPlay. Never activate the inherited telemetry collector. Upstream catalog and engine downloads are intentional configurable dependencies, documented in `docs/omniplay-independence.md`.
 - Publish only to `ghcr.io/philfox47/omniplay`. The development workflow builds `dev` after checks. Stable releases use the explicit OmniPlay release workflow, not the inherited release script. Do not deploy upstream websites, demo, chart, Docker Hub or telemetry infrastructure. Keep the upstream license and credit. The remaining upstream notes describe the inherited architecture and are not publishing instructions for OmniPlay.
 
 

@@ -30,7 +30,6 @@ import { useFullscreen } from './player/useFullscreen'
 import { useMute } from './player/useMute'
 import { useHtmlSaves, useSaving } from './player/useSaving'
 import { usePlayTime } from './player/usePlayTime'
-import { useTelemetry } from './player/useTelemetry'
 import { useElementSize, useSafeInsets, useWakeLock } from './player/useScreen'
 import OptionsView, { type GameOptionsState } from './player/OptionsView'
 import { PlayerMenu, type MenuView } from './player/PlayerMenu'
@@ -144,7 +143,6 @@ export default function Player() {
   // The website owns the outer screen. Its device frames do not request extra permissions.
   useWakeLock(ready && !embed)
   usePlayTime(ready && !exiting && !failed, gameId, userId, sandboxed, frameRef, () => setSignedOut(true))
-  const telemetry = useTelemetry(gameId, userId, { ready, online, fullscreen, failed })
   useEffect(() => {
     const signedOut = () => setSignedOut(true)
     window.addEventListener('renplay:signed-out', signedOut)
@@ -229,9 +227,6 @@ export default function Player() {
           break
         case 'renplay:error':
           if (typeof d.message === 'string') setFailed(d.message)
-          break
-        case 'renplay:perf':
-          if (typeof d.fps === 'number') telemetry.fps(d.fps)
           break
         case 'renplay:menu':
           // The controller's Menu button in the game.

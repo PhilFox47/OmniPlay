@@ -6,7 +6,7 @@ import { test, expect, where } from './fixtures.mjs'
 const SYSTEM = {
   version: '4.14.0',
   sync: { on: false, server: 'https://sync.renpy.org', chosen: false },
-  telemetry: { on: true, locked: false, chosen: false },
+  telemetry: { on: false, locked: true, chosen: false },
   setBy: {},
   keepDownloadsChosen: false,
   engines: {
@@ -48,7 +48,7 @@ test('Settings: only the active section is visible on General, This browser and 
   const nav = page.getByRole('navigation', { name: 'Settings sections' })
   const general = page.getByRole('heading', { name: 'Adult games' })
   const browser = page.getByRole('heading', { name: 'This browser' })
-  const about = page.getByRole('heading', { name: 'About Renplay' })
+  const about = page.getByRole('heading', { name: 'About OmniPlay' })
 
   await expect(general, 'General shows when Settings opens').toBeVisible()
   await expect(browser, 'This browser stays hidden on General').toBeHidden()
@@ -62,6 +62,7 @@ test('Settings: only the active section is visible on General, This browser and 
 
   await nav.getByRole('button', { name: 'About' }).click()
   await expect(about, 'About shows on its own tab').toBeVisible()
+  await expect(page.getByText('Usage reporting is disabled in OmniPlay.', { exact: false })).toBeVisible()
   await expect(browser, 'This browser stays hidden on About').toBeHidden()
   await expect(general, 'General stays hidden on About').toBeHidden()
 
