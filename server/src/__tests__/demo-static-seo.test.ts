@@ -14,7 +14,7 @@ describe('what search engines read at the static demo', () => {
   it('gives the library page the demo\'s own title and description, and a noindex', () => {
     const page = demoHead(library)
     expect(page).toContain(`<title>${DEMO_TITLE}</title>`)
-    expect(page).not.toContain('<title>Renplay</title>')
+    expect(page).not.toContain('<title>OmniPlay</title>')
     expect(page).toContain(`<meta name="description" content="${DEMO_DESCRIPTION}" />`)
     expect(page).toContain('<meta name="robots" content="noindex" />')
     expect(page).toContain('<div id="root"></div>')

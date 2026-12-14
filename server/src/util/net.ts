@@ -79,7 +79,7 @@ export function isRenplayHost(url: string | URL): boolean {
   }
 }
 
-/** The headers of a request: to a renplay.org host they name Renplay and its version. */
+/** The headers of a request: to a renplay.org host they name OmniPlay and its version. */
 export function renplayHeaders(url: string | URL, headers?: HeadersInit): Headers {
   const out = new Headers(headers)
   if (isRenplayHost(url)) out.set('user-agent', USER_AGENT)

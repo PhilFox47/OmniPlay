@@ -316,11 +316,11 @@ describe('telemetry schedule', () => {
 })
 
 describe('the User-Agent of requests to renplay.org', () => {
-  it('names Renplay and its version on a catalog fetch, and only there', async () => {
+  it('names OmniPlay and its version on a catalog fetch, and only there', async () => {
     const a = await start()
     await a.catalog.refresh()
     const fetched = requests.find((r) => r.url === OFFICIAL)!
-    expect(new Headers(fetched.init.headers).get('user-agent')).toBe(`Renplay/${VERSION} (+https://renplay.org)`)
+    expect(new Headers(fetched.init.headers).get('user-agent')).toBe(`OmniPlay/${VERSION} (+https://github.com/PhilFox47/OmniPlay)`)
     expect(new Headers(fetched.init.headers).get('accept')).toBe('application/json')
     a.close()
 
@@ -331,11 +331,11 @@ describe('the User-Agent of requests to renplay.org', () => {
     expect(new Headers(own.init.headers).get('user-agent')).toBeNull()
   })
 
-  it('names Renplay on the engine index, and the report itself', async () => {
+  it('names OmniPlay on the engine index, and the report itself', async () => {
     const a = await start()
     a.services.cfg.enginesUrl = 'https://engines.renplay.org/index.json'
     await a.engines.available(true).catch(() => {})
     const index = requests.find((r) => r.url === 'https://engines.renplay.org/index.json')!
-    expect(new Headers(index.init.headers).get('user-agent')).toBe(`Renplay/${VERSION} (+https://renplay.org)`)
+    expect(new Headers(index.init.headers).get('user-agent')).toBe(`OmniPlay/${VERSION} (+https://github.com/PhilFox47/OmniPlay)`)
   })
 })

@@ -16,7 +16,7 @@ const NOT_YET = 'Renplay recognizes it, but cannot install it yet.'
 
 /** Reads the start of an entry without the rest (works for compressed entries too). */
 async function head(e: SourceEntry, n: number): Promise<Buffer> {
-  if (n <= 0) return Buffer.alloc(0)
+  if (n <= 0 || e.size <= 0) return Buffer.alloc(0)
   const s: Readable = await e.open(e.seekable ? { start: 0, end: Math.min(e.size, n) } : undefined)
   const chunks: Buffer[] = []
   let got = 0
