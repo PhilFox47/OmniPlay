@@ -1,4 +1,4 @@
-import { CloudOff, Heart, Plus, Library as LibraryIcon, LayoutGrid, User } from 'lucide-react'
+import { CloudOff, Plus, Library as LibraryIcon, LayoutGrid, User } from 'lucide-react'
 import { keptGames, removeKept, useOnline } from '../lib/offline'
 import ChooseArtwork from './ChooseArtwork'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
@@ -21,9 +21,7 @@ import { isApple } from '../lib/platform'
 import './AppShell.css'
 import { useDemoEmbed } from '../lib/demo-embed'
 
-// Links go through renplay.org (redirects on the website), so moving GitHub or Ko-fi needs no release.
-const REPO_URL = 'https://renplay.org/github'
-const KOFI_URL = 'https://renplay.org/support'
+const REPO_URL = 'https://github.com/PhilFox47/OmniPlay'
 
 function GitHubMark({ className }: { className?: string }) {
   return (
@@ -51,9 +49,9 @@ function Footer() {
   const { data } = useQuery({ queryKey: ['health'], queryFn: () => api<Health>('/api/health') })
   return (
     <footer className="foot">
-      <span>Renplay{data?.version ? ` ${data.version}` : ''}</span>
+      <span>OmniPlay{data?.version ? ` (Renplay base ${data.version})` : ''}</span>
       <span className="sep" aria-hidden="true">·</span>
-      <a href="https://renplay.org/docs" target="_blank" rel="noreferrer">
+      <a href="https://github.com/PhilFox47/OmniPlay#readme" target="_blank" rel="noreferrer">
         Docs
       </a>
       <span className="sep" aria-hidden="true">·</span>
@@ -61,11 +59,7 @@ function Footer() {
         <GitHubMark className="size-3.5" /> GitHub
       </a>
       <span className="sep" aria-hidden="true">·</span>
-      <a href={KOFI_URL} target="_blank" rel="noreferrer" className="row" style={{ gap: 6 }}>
-        <Heart style={{ width: 14, height: 14 }} /> Support on Ko-fi
-      </a>
-      <span className="sep" aria-hidden="true">·</span>
-      <span>The Renplay Team</span>
+      <span>Based on Renplay</span>
     </footer>
   )
 }
@@ -221,7 +215,7 @@ function Shell() {
     <>
       <header className="top">
         <div className="top-in">
-          <NavLink to="/" className="logo" aria-label="Renplay, the library">
+          <NavLink to="/" className="logo" aria-label="OmniPlay, the library">
             <Logo />
           </NavLink>
           <nav className="nav" aria-label="Sections">
@@ -250,8 +244,8 @@ function Shell() {
         {data?.demo && !embed && (
           <p className="demo-note" role="note">
             <span>
-              {data?.demoStatic ? 'This is a demo. Your saves stay in this browser.' : 'This is a demo of Renplay with free games. It starts fresh every few hours, so nothing you do here is kept. The demo has adult games turned off.'}{' '}
-              <a href="https://renplay.org/#install">Install your own</a>
+              {data?.demoStatic ? 'This is a demo. Your saves stay in this browser.' : 'This is a demo of OmniPlay with free games. It starts fresh every few hours, so nothing you do here is kept. The demo has adult games turned off.'}{' '}
+              <a href="https://github.com/PhilFox47/OmniPlay#install">Install your own</a>
             </span>
           </p>
         )}

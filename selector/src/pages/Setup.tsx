@@ -27,7 +27,7 @@ export default function Setup() {
         {grant ? 'Your owner account' : 'Prove you run this server'}
       </h1>
       <p className="lead center" style={{ margin: '8px auto 0' }}>
-        {grant ? 'This account owns every save made before sign-in was turned on.' : 'Renplay printed a one-time setup code when it started. Paste it here.'}
+        {grant ? 'This account owns every save made before sign-in was turned on.' : 'OmniPlay printed a one-time setup code when it started. Paste it here.'}
       </p>
       <div style={{ marginTop: 20 }}>
         <form
@@ -57,7 +57,7 @@ export default function Setup() {
                 <input key="code" name="code" autoCapitalize="none" autoComplete="off" spellCheck={false} required className="input mono" style={{ height: 56, fontSize: 20, letterSpacing: '0.2em', textAlign: 'center' }} />
               </label>
               <p className="hint">
-                Find it with <code>docker logs renplay | grep "Setup code"</code>, or in the app’s log on your NAS. Skipped when the admin is set by environment variables.
+                Find it with <code>docker logs omniplay | grep "Setup code"</code>, or in the app’s log on your NAS. Skipped when the admin is set by environment variables.
               </p>
             </>
           ) : (

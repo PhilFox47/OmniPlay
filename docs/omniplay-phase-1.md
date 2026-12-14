@@ -21,4 +21,4 @@ The first change strengthens start page detection and archive inspection for bro
 
 Use synthetic or freely redistributable test games. Test upload, install, play, save, resume on another device, reinstall, and failure handling. Games needing native Node modules or Windows APIs must fail clearly rather than appear compatible. Keep imported JavaScript isolated from the application API, and preserve save history. Do not remove the upstream beta label until the corresponding browser and save tests pass.
 
-Keep the upstream MIT license and attribution. Until fork-owned deployment and telemetry settings are reviewed, do not publish or deploy upstream-branded images or websites from OmniPlay. Build and test on a separate local instance with a separate data directory.
+Keep the upstream MIT license and attribution. See [Independence](omniplay-independence.md) for fork-owned infrastructure and the remaining upstream dependencies. Test with separate copies of the data first. Sharing Renplay volumes requires one writer at a time and verified rollback compatibility.

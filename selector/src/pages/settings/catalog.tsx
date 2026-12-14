@@ -30,7 +30,7 @@ export function CatalogPanel() {
           <Pill size="sm" icon={<RefreshCw />} onClick={() => run(() => post('/api/catalog/refresh'), 'Catalog refreshed')}>
             Refresh catalog
           </Pill>
-          <Pill size="sm" variant="q" icon={<ExternalLink />} href="https://renplay.org/github/catalog" target="_blank" rel="noreferrer">
+          <Pill size="sm" variant="q" icon={<ExternalLink />} href="https://github.com/renplay-org/catalog" target="_blank" rel="noreferrer">
             Catalog on GitHub
           </Pill>
         </div>
@@ -64,7 +64,7 @@ function CatalogSources({ sources, label }: { sources: CatalogSource[]; label: (
     if (s.kind === 'folder') return 'Your recipes'
     try {
       const u = new URL(s.location)
-      return u.hostname === 'catalog.renplay.org' ? 'The Renplay catalog' : u.hostname
+      return u.hostname === 'catalog.renplay.org' ? 'Upstream Renplay catalog' : u.hostname
     } catch {
       return s.location
     }

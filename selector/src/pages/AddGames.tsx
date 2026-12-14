@@ -27,7 +27,7 @@ export default function AddGames() {
     <div>
       <h1 className="h1">Add games</h1>
       <p className="lead" style={{ marginTop: 6 }}>
-        Add the PC download of a Ren’Py game, or an HTML game. Renplay builds it for the browser on the server.
+        Add the PC download of a Ren’Py game, or an HTML game. OmniPlay builds it for the browser on the server.
       </p>
       <Downloads />
       {!archives.isLoading && <CatalogTeaser />}
@@ -98,10 +98,10 @@ function Downloads() {
             <div className="grow">
               {sys.keepDownloads ? (
                 <>
-                  <b>Downloads are kept</b> after a game installs, so you can reinstall without downloading again. Files you copied into the folder yourself are never deleted by Renplay.
+                  <b>Downloads are kept</b> after a game installs, so you can reinstall without downloading again. Files you copied into the folder yourself are never deleted by OmniPlay.
                 </>
               ) : (
-                <>Uploads through Renplay are deleted after a successful install. Files copied in stay here. Add a deleted download again to reinstall.</>
+                <>Uploads through OmniPlay are deleted after a successful install. Files copied in stay here. Add a deleted download again to reinstall.</>
               )}
             </div>
             <Link className="link small" to="/settings" style={{ flex: 'none', alignSelf: 'center' }}>
@@ -296,7 +296,7 @@ function InstallDialog({ archive, deletes, onClose }: { archive: Archive; delete
       <div className="stack" style={{ gap: 16 }}>
         <p className="small muted">
           From <span className="muted-2">{archive.name}</span> ({bytes(archive.size)}). It installs on the server; big games take a few minutes, and you can leave this page.
-          {deletes ? ' If uploaded through Renplay, the download is deleted after a successful install. Files copied in are kept.' : ''}
+          {deletes ? ' If uploaded through OmniPlay, the download is deleted after a successful install. Files copied in are kept.' : ''}
         </p>
         {target && <div className="notice amber">Replaces the installed version. Saves stay where they are.</div>}
         {targetGame && targetGame.mods.files > 0 && <Switch checked={reapply} onChange={setReapply} label={`Re-apply my mods (${targetGame.mods.files} changes)`} hint="Mods made for the old version may not work with the new one. Off moves them aside." />}

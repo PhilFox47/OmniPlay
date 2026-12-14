@@ -5,7 +5,7 @@ export function Logo() {
   return (
     <>
       <img src="/favicon.svg" alt="" />
-      <img className="wordmark" src="/wordmark.svg" alt="Renplay" />
+      <img className="wordmark" src="/omniplay-wordmark.svg" alt="OmniPlay" />
     </>
   )
 }

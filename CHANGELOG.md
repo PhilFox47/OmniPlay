@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- OmniPlay has its own app name, wordmark and project links. The original design and attribution are retained.
+
 - Usage reporting is disabled in OmniPlay without changing shared Renplay telemetry settings.
 
 - OmniPlay uses its own container image metadata and development and release publishing targets.

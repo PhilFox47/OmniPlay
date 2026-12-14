@@ -1,6 +1,6 @@
 {
-  "name": "Renplay",
-  "short_name": "Renplay",
+  "name": "OmniPlay",
+  "short_name": "OmniPlay",
   "start_url": "/",
   "display": "standalone",
   "display_override": [
@@ -29,6 +29,6 @@
       "purpose": "any"
     }
   ],
-  "description": "Your Ren'Py and HTML games in the browser, with saves on your own server.",
+  "description": "Your games in the browser, with saves on your own server.",
   "orientation": "any"
 }

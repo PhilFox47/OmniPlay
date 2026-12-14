@@ -20,7 +20,7 @@ export default function SignIn() {
         <div className="logo" style={{ justifyContent: 'center', marginBottom: 26 }}>
           <Logo />
         </div>
-        <h1 className="h1 center" style={{ fontSize: 26 }}>Try Renplay</h1>
+        <h1 className="h1 center" style={{ fontSize: 26 }}>Try OmniPlay</h1>
         <p className="lead center" style={{ margin: '8px auto 0' }}>
           A demo with free games. Play, save and pick up on another device. It starts fresh every few hours.
         </p>
@@ -51,7 +51,7 @@ export default function SignIn() {
           </Pill>
         </div>
         <p className="center small muted" style={{ marginTop: 18 }}>
-          Like it? <a className="link" href="https://renplay.org/#install">Install your own</a> in a minute.
+          Like it? <a className="link" href="https://github.com/PhilFox47/OmniPlay#install">Install your own</a> in a minute.
         </p>
       </AuthLayout>
     )
