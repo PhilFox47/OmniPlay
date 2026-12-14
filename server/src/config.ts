@@ -150,7 +150,7 @@ export interface Config {
   demoEmbedder: string
   /** How much one person may store in saves: a file, and all files with their history. Limited in a demo. */
   saveLimits: SaveLimits
-  /** Pin every build to this engine version instead of the latest 8.x. */
+  /** Preferred engine within the detected Python generation. */
   defaultEngine: string
   /** Optional URL that routes back to this pod through the scale-to-zero proxy. */
   keepaliveUrl: string

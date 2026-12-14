@@ -457,8 +457,8 @@ async function modsInfo(deps: ImportDeps, id: string): Promise<BuildInfo['mods']
 
 // ---- Archive inspection (fast, no extraction) ------------------------------
 
-/** Bump when inspectArchive learns to find more. 2: Ren'Py 7 versions. 3: other engines. 4: browser game start pages. 5: Artemis PF8 recognition. 6: experimental Artemis import. 7: persistent Artemis saves. */
-export const INSPECT_VERSION = 7
+/** Bump when inspectArchive learns to find more. 2: Ren'Py 7 versions. 3: other engines. 4: browser game start pages. 5: Artemis PF8 recognition. 6: experimental Artemis import. 7: persistent Artemis saves. 8: older Ren'Py version detection. */
+export const INSPECT_VERSION = 8
 
 /**
  * Reads metadata from a zip without extracting it. Script archives (.rpa) are

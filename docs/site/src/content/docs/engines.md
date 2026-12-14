@@ -11,24 +11,29 @@ HTML games, that is fine.
 
 | Engine | Plays | Notes |
 |---|---|---|
-| Ren'Py 8, and 7 on the 8 engine | yes | Everything: saves on the server, streaming, phones, offline, controllers, mods |
+| Ren'Py 8 | yes | Saves on the server, streaming, phones, offline, controllers, mods |
+| Ren'Py 6 and 7 on the 7.8.7 engine | Experimental | Native Python 2.7 in the browser. Older engine APIs may still fail |
 | HTML games: Twine (SugarCube, Harlowe), RPG Maker MV and MZ, TyranoScript, plain pages | Beta | Web pages already. Tested with Twine (SugarCube). RPG Maker MV and MZ and TyranoScript take the same path but are untested |
 | Everything else | no | Programs made for one system, such as RPG Maker XP, VX and VX Ace, Wolf RPG, Kirikiri, GameMaker, Unreal, and Unity or Godot PC builds, cannot run in a browser |
 
 Add games shows every download with the engine that made it, and the reason when it cannot be
 installed. An engine is added only when its normal download plays as easily as an HTML game.
 
-## Ren'Py 7 games
+## Ren'Py 6 and 7 games
 
-Renplay builds games made with Ren'Py 7 (and older) on the Ren'Py 8 engine, which loads their
-compiled scripts. A game that starts has no Python 2 syntax left to trip on. What can still fail
-is Python 2 behaviour, such as `xrange`, `iteritems` or `unicode`, or sorting numbers together
-with text. If such a game stops with a Python error, check the [catalog](/catalog/) for a note, and
-see [Troubleshooting](/troubleshooting/#a-renpy-7-game-stops-with-a-python-error).
+OmniPlay includes an experimental Ren'Py 7.8.7 browser runtime with Python 2.7. Ren'Py 6 games
+use its compatibility path, not their original engine. Older scripts and desktop-only libraries
+can still fail. Character files beside the game directory are preserved on import. Changes to
+those root files are not yet synchronized between sessions.
 
-Renplay picks the engine for a game from its recipe, then `RENPLAY_ENGINE`, then the newest stable engine
-of the game's major version. A pre-release engine, which the engine index marks, is picked only for a
-game made with a newer Ren'Py than every stable engine, so no other game moves onto it. See [Configuration](/configuration/).
+New imports select the detected Python generation. Recipe and server defaults can select a
+version within that generation. Reinstall can explicitly select a different runtime. Back up
+your saves before changing Python generations. Existing games keep their runtime on reinstall
+unless you select another one. If the matching engine is unavailable, the import fails rather
+than switching Python generations silently.
+
+A pre-release engine is chosen only for a game made with a newer Ren'Py than every stable engine.
+See [Configuration](/configuration/).
 
 ## HTML games
 

@@ -181,7 +181,7 @@ Default: newest for the game
 
 </div>
 
-Build every game with this one engine version, such as one the engines index lists. A game’s recipe still wins.
+Prefer this engine version within the detected Python generation. An explicit runtime choice on reinstall still wins.
 
 </div>
 

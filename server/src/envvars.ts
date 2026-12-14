@@ -149,7 +149,7 @@ export const ENV_VARS: readonly EnvVar[] = [
     kind: 'text',
     fallback: '',
     shown: 'newest for the game',
-    description: 'Build every game with this one engine version, such as one the engines index lists. A game’s recipe still wins.',
+    description: 'Prefer this engine version within the detected Python generation. An explicit runtime choice on reinstall still wins.',
   },
   {
     name: 'RENPLAY_IMAGE_QUALITY',
