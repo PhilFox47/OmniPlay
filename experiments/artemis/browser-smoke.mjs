@@ -160,6 +160,27 @@ try {
   assert.equal(layout.position,'50% 50%')
   assert.ok(Math.max(layout.dx,layout.dy,layout.dw,layout.dh)<1,JSON.stringify(layout))
   assert.equal(layout.width,1280);assert.equal(layout.height,720)
+  // The actual packaged save adapter must restore native bytes and wait for
+  // both acknowledgements, even inside an opaque mobile-size frame.
+  const nativeSaves = await frame.locator('body').evaluate(async()=>{
+    const {createArtemisSaveStore}=await import(new URL('./save-store.mjs',location.href).href)
+    const {ArtemisSaveDirectory}=await import(new URL('./dist/engines/artemis/save-directory.js',location.href).href)
+    let snapshot
+    const store=createArtemisSaveStore(null,0,(type,d)=>{
+      if(type==='storage'){
+        snapshot=JSON.parse(d.data)
+        queueMicrotask(()=>store.receive({type:'renplay:storage-kept',kind:'artemis',id:d.id,ok:true}))
+        setTimeout(()=>store.receive({type:'renplay:storage-uploaded',kind:'artemis',id:d.id,ok:true,mtime:100}),10)
+      }
+    })
+    const dir=await ArtemisSaveDirectory.open(store)
+    await dir.write('save0001.dat',new Uint8Array([0,255,42]))
+    await dir.flush()
+    const synced=await store.flush()
+    const restored=createArtemisSaveStore(snapshot,100,()=>{})
+    return {synced,bytes:Array.from(await restored.read('save0001.dat'))}
+  })
+  assert.deepEqual(nativeSaves,{synced:true,bytes:[0,255,42]})
   await page.evaluate(()=>document.querySelector('#trial').contentWindow.postMessage({type:'renplay:flush',id:'probe'},'*'))
   await page.waitForFunction(()=>window.messages.some(m=>m.data?.type==='renplay:flushed'&&m.data.id==='probe'&&m.data.ok===true))
   console.log('Packaged Artemis runtime mounted synthetic archive in an opaque sandbox, worker and parent bridge verified.')

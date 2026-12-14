@@ -112,7 +112,7 @@ export async function detectEngine(entries: SourceEntry[], layout: Layout | null
     return info('artemis', root, {
       kind: 'artemis-pf8', label, version, title: nameFromFile(stem), executableSha256, installable,
       entry: installable ? ARTEMIS_ENTRY : exe ? baseOf(exe.path) : undefined,
-      warnings: installable ? ['Experimental Artemis trial. Saves are temporary and discarded on exit.'] : [],
+      warnings: installable ? ['Experimental Artemis runtime. Save and load using the game's own menu.'] : [],
       reason: installable ? undefined : !exe ? 'The PF8 archive is missing its matching Windows executable.'
         : 'This Artemis executable has no available experimental browser runtime.',
     })

@@ -1,7 +1,7 @@
 import { HttpSource } from './dist/core/source.js'
 import { ArtemisFiles } from './dist/engines/artemis/files.js'
 import { artemisRevision, enableOmniPlay3067Trial } from './dist/engines/artemis/revision.js'
-import { MemoryStore } from './dist/platform/store.js'
+import { createArtemisSaveStore } from './save-store.mjs'
 import { trial3067Hash } from './rev3067.mjs'
 
 const status = document.querySelector('#status')
@@ -33,8 +33,6 @@ let verifiedTrialManifest = false
 const close = () => {
   player?.dispose()
   player = undefined
-  store?.close()
-  store = undefined
   enableOmniPlay3067Trial(false)
   surface.replaceChildren()
 }
@@ -77,6 +75,7 @@ try {
   const manifest = await response.json()
   if (manifest.executableSha256 !== trial3067Hash) throw Error('Unsupported Artemis identity')
   verifiedTrialManifest = true
+  store = createArtemisSaveStore(window.__renplay?.artemisSave ?? null, window.__renplay?.artemisBase ?? 0, post)
   const sources = new Map()
   for (const entry of manifest.files) {
     if (!/^native\/\d+\.bin$/.test(entry.url)) throw Error('Invalid resource URL')
@@ -103,21 +102,25 @@ try {
     try {
       enableOmniPlay3067Trial(true)
       artemisRevision(trial3067Hash)
-      store = new MemoryStore()
       const saves = store
       player = new ArtemisBrowserPlayer({
         document, executableSha256: trial3067Hash, files, paths,
-        storage: {
-          read: async name => (await saves.snapshot()).get(name) ?? null,
-          write: (name, bytes) => saves.update(records => void records.set(name, bytes.slice())),
-          list: async () => [...(await saves.snapshot()).keys()],
-          delete: name => saves.update(records => void records.delete(name)),
-        },
+        storage: { read: saves.read, write: saves.write, list: saves.list, delete: saves.delete },
         windowsVersion: { major: 10, minor: 0 }, graphicsFeatureLevel: 0xb000,
         display: { toggleFullscreen: () => post('fullscreen') },
         diagnostic: message => console.warn('[Artemis]', message), readAhead: false,
         exit: error => { close(); controls.hidden = false; start.disabled = false; report(error) },
-        closed: () => { close(); post('exited') },
+        closed: () => {
+          close()
+          void store.flush().then(ok => {
+            if (ok) post('exited')
+            else {
+              controls.hidden = false
+              start.disabled = false
+              report(Error('Your saves may still be waiting on this device. Reconnect and use the OmniPlay menu to exit safely.'))
+            }
+          }).catch(report)
+        },
       })
       surface.replaceChildren(player.panel)
       controls.hidden = true
@@ -132,12 +135,22 @@ try {
 window.addEventListener('message', e => {
   if (e.source !== parent || e.origin !== parentOrigin || typeof e.data?.type !== 'string' || (e.data.userId !== undefined && e.data.userId !== userId)) return
   const d = e.data
-  if (d.type === 'renplay:flush' || d.type === 'renplay:save-and-exit') {
-    // Nothing durable exists. A trial never touches account save files.
-    close()
-    post('flushed', { id: d.id, ok: true })
+  if (d.type === 'renplay:storage-kept' || d.type === 'renplay:storage-uploaded') store?.receive(d)
+  else if (d.type === 'renplay:flush' || d.type === 'renplay:save-and-exit') {
+    // Flush the native runtime's async file writes, then the trusted parent's upload.
+    // This does not invent an autosave or quick-save slot.
+    void (async () => {
+      let ok = false
+      try {
+        await player?.flushSaves()
+        ok = !!store && await store.flush()
+        if (ok && d.type === 'renplay:save-and-exit') close()
+      } catch (error) { report(error) }
+      post('flushed', { id: d.id, ok })
+    })()
   } else if (d.type === 'renplay:save-now') post('saved-now', { id: d.id, saved: false })
   else if (d.type === 'renplay:focus') surface.querySelector('canvas')?.focus()
 })
 window.addEventListener('resize', () => player?.relayout())
+window.addEventListener('online', () => { void store?.flush().catch(report) })
 window.addEventListener('pagehide', close)

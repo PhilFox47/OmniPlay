@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Persist Artemis native save files per account through the existing durable browser queue, server save history and device synchronization. Restore the save directory before boot and wait for native writes and upload confirmation when exiting.
+
 - Improve Artemis shader portability on mobile GPUs by replacing float array constructors with explicit high-precision declarations and element assignments. Verify blur shader variants and uniform bindings in Chromium.
 
 - Initialize the exact experimental Artemis revision inside its PCM AudioWorklet and scale the game canvas to the available viewport without stretching. Cover the real rolling audio voice and canvas layout in Chromium.

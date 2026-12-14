@@ -39,4 +39,13 @@ if (!draw.includes(drawReplacement)) {
   if (!draw.includes(drawAnchor)) throw Error('Reference shader generator has changed')
   await writeFile(drawPath, draw.replace(drawAnchor, drawReplacement))
 }
+// Expose the upstream native async save flush to the integrated player's exit bridge.
+const playerPath = new URL('../src/engines/artemis/browser/player.ts', import.meta.url)
+const playerSource = await readFile(playerPath, 'utf8')
+const flushMarker = '  async flushSaves(): Promise<void> {'
+if (!playerSource.includes(flushMarker)) {
+  const playerAnchor = '  /** Re-reads the canvas placement;'
+  if (!playerSource.includes(playerAnchor)) throw Error('Reference player has changed')
+  await writeFile(playerPath, playerSource.replace(playerAnchor, flushMarker + '\n    await this.runtime?.flushSaves();\n  }\n' + playerAnchor))
+}
 console.log('Prepared opt-in Rev.3067 candidate (lab only)')

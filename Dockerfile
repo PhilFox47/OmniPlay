@@ -6,7 +6,7 @@ RUN git init && git remote add origin https://github.com/SirOlaf/vn-web-engine.g
  && git checkout --detach FETCH_HEAD
 COPY experiments/artemis/ /reference/omniplay-lab/
 RUN node omniplay-lab/prepare-trial.mjs && npm ci --no-audit --no-fund && npm run build:runtime \
- && node --test tests/artemis-formats.test.mjs tests/artemis-execution.test.mjs omniplay-lab/mount.test.mjs omniplay-lab/trial.test.mjs \
+ && node --test tests/artemis-formats.test.mjs tests/artemis-execution.test.mjs omniplay-lab/mount.test.mjs omniplay-lab/trial.test.mjs omniplay-lab/save-store.test.mjs \
  && node omniplay-lab/prepare-integrated.mjs
 
 FROM node:24-trixie-slim AS build

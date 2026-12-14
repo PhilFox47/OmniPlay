@@ -36,7 +36,7 @@ jobs:
       - name: Verify OmniPlay's adapter against the actual reference runtime
         run: |
           cd artemis-reference
-          node --test tests/artemis-formats.test.mjs tests/artemis-execution.test.mjs omniplay-lab/mount.test.mjs omniplay-lab/trial.test.mjs
+          node --test tests/artemis-formats.test.mjs tests/artemis-execution.test.mjs omniplay-lab/mount.test.mjs omniplay-lab/trial.test.mjs omniplay-lab/save-store.test.mjs
       - name: Bundle isolated browser laboratory
         working-directory: artemis-reference
         run: |
