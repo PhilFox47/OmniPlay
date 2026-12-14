@@ -120,6 +120,8 @@ export function createPlayRouter(s: Services): Router {
     if (!entry) throw new HttpError(404, 'Not found')
     // Other engines' games run in sandboxed frames, whose requests come from an opaque origin.
     res.setHeader('Access-Control-Allow-Origin', '*')
+    // Sandboxed byte sources must verify that a range response matches the requested archive slice.
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Accept-Ranges')
     res.setHeader('X-Content-Type-Options', 'nosniff')
     if (installed && isWebGame(installed)) {
       // Sandbox every pack response, independent of MIME, suffixes or browser sniffing.

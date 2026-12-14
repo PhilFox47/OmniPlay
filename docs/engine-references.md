@@ -46,3 +46,9 @@ See [the experiment](../experiments/artemis/README.md). A separate CI job builds
 ## Rev.3067 trial (0.2.2)
 
 [Static evidence](../experiments/artemis/rev3067-evidence.md) verifies boot metadata and D3D11 imports. A separate exact-hash, explicitly enabled candidate in the lab borrows unverified Rev.3083 x64 behavior for a disposable start test. Production remains blocked; no real-game acceptance yet.
+
+## Integrated development path (0.2.3)
+
+The normal OmniPlay development image is the target for user testing. Do not require a separate lab container or a second game-folder selection. Keep the existing laboratory as a CI harness. The intended flow is ZIP import, library game entry, then an explicitly experimental Play action in the regular player. Include the pinned runtime and license notices, test opaque-origin module/worker and WebAssembly execution, use authenticated build-scoped asset ranges, and preserve the existing sandbox without allow-same-origin. Do not copy imported native savedata or executable code into an executable web context. Trial saves must remain isolated until real-game compatibility and account-scoped sync are validated. Keep rollback compatibility with Renplay.
+
+The pack delivery route now exposes Content-Range and Accept-Ranges to sandboxed clients, which the reference HttpSource requires to verify partial reads. Existing asset authorization is unchanged. The production import and Play path for Artemis remain disabled until the integration is implemented and tested.

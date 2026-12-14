@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Expose byte-range response headers to sandboxed browser engines so their archive readers can validate partial resource downloads.
+
 - Add an opt-in, exact-hash Rev.3067 candidate to the Artemis laboratory using verified boot metadata and disposable test saves. Production compatibility remains unverified.
 
 - Add an isolated, source-built Artemis runtime laboratory and range-backed archive adapter for development. Production game installation remains disabled.
