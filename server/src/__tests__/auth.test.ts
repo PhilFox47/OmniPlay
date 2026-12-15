@@ -480,7 +480,7 @@ describe('personal data and save moves', () => {
     expect(await history()).toMatchObject({ seconds: 60, sessions: 1 })
     await request(a.app).put(path).set(site).set('Cookie', admin).set('X-Renplay-User', String(id)).send({ seconds: 99, expectedSeconds: 0 }).expect(401)
     expect(await read(admin)).toBe(0)
-    expect(a.db.getGame('safe')!.play_time).toBe(0)
+    expect(a.db.raw.prepare('SELECT play_time FROM games WHERE id = ?').get('safe')).toMatchObject({ play_time: 0 })
   })
   it('lets an existing admin claim the unclaimed owner, keeping both accounts’ saves and archiving the old folder', async () => {
     const cfg = config(); cfg.auth = 'off'
