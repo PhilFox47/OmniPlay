@@ -238,14 +238,16 @@ function memoryFs() {
 }
 
 /** Ren'Py's runtime for a person, started through Emscripten's preRun with a memory file system and the given fetch. */
-export function renpyRuntime({ userId, game = 'game', indexedDB, fetch, framed = true }: {
+export function renpyRuntime({ userId, game = 'game', indexedDB, fetch, framed = true, saveProfile }: {
   userId: number
   game?: string
   indexedDB: any
   fetch: Fetch
   framed?: boolean
+  saveProfile?: string
 }) {
   const page = browser(userId, game, fetch, framed)
+  if (saveProfile) page.window.__renplay.saveProfile = saveProfile
   const fs = memoryFs()
   const dependencies = new Set<string>()
   page.window.FS = fs.api

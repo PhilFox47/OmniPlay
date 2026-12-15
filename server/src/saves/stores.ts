@@ -33,6 +33,7 @@ const isSlot = (file: string): boolean => file.endsWith('.save') && !file.includ
  */
 export class SaveStores {
   private readonly stores = new Map<number, SaveStore>()
+  private readonly profiles = new Map<string, SaveStore>()
   private counted: { at: number; n: number } | null = null
 
   constructor(
@@ -61,12 +62,23 @@ export class SaveStores {
    * migration, account lifecycle, backups and offline clients support the new contract.
    * Profile keys are internal and never interpreted as an original save directory.
    */
-  profile(user: number, game: string): { profile: SaveProfile; store: SaveStore; dir: string } {
+  profile(user: number, game: string): { profile: SaveProfile; store: SaveStore; dir: string; noteDir: string } {
     const profile = resolveSaveProfile(this.db, user, game)
     const root = join(this.folder(user), 'save-profiles', profile.id)
     const dir = 'data'
-    const store = new SaveStore(join(root, 'saves'), join(root, 'history'), this.cfg.saveHistoryVersions)
-    return { profile, store, dir }
+    const noteDir = '/profile/' + profile.id
+    let store = this.profiles.get(profile.id)
+    if (!store) {
+      store = new SaveStore(join(root, 'saves'), join(root, 'history'), this.cfg.saveHistoryVersions,
+        (folder, file) => folder === dir && !!this.note(user, noteDir, file).pinned_at,
+        (folder, file, before, after) => folder === dir ? this.follow(user, noteDir, file, before, after, store!, dir) : Promise.resolve(),
+        async (folder, name, data) => {
+          const kind = name.endsWith('.save') ? 'slot' : name === 'persistent' || name === 'sync/persistent' || folder === 'persistent' ? 'persistent' : null
+          if (kind && (await inspectSaveFormat(data, kind, profile.domain)).compatibility === 'incompatible') throw new HttpError(422, 'The save format is incompatible with this runtime')
+        })
+      this.profiles.set(profile.id, store)
+    }
+    return { profile, store, dir, noteDir }
   }
 
   /**
@@ -202,14 +214,14 @@ export class SaveStores {
    * the slot's history, so it stays on a slot that is saved over in place, and moves only when its
    * save turns up in another file.
    */
-  private async follow(user: number, dir: string, file: string, before: Buffer | null, after: Buffer): Promise<void> {
+  private async follow(user: number, dir: string, file: string, before: Buffer | null, after: Buffer, store = this.of(user), physicalDir = dir): Promise<void> {
     if (!isSlot(file)) return
     const now = sha1(after)
     // Rows from before names followed their save do not know what they belong to: read it.
     const unknown = (this.db.raw.prepare("SELECT file FROM save_meta WHERE user_id = ? AND save_dir = ? AND hash = '' AND file != ?").all(user, dir, file) as Array<{ file: string }>).map((r) => r.file)
     const known = new Map<string, string>()
     for (const other of unknown) {
-      const data = await this.of(user).read(dir, other).catch(() => null)
+      const data = await store.read(physicalDir, other).catch(() => null)
       if (data) known.set(other, sha1(data))
     }
     // From here on nothing waits, so another file's write cannot come in between.

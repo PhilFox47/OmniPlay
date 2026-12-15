@@ -16,7 +16,7 @@ const SHARED = join(SERVER, 'shared')
 const MAX_LINES = 600
 const LARGER = {
   'selector/src/index.css': 2256,
-  'runtime/renplay-runtime.js': 1642, // Legacy Emscripten save dependency, loader and idempotent exit hooks.
+  'runtime/renplay-runtime.js': 1645, // Legacy Emscripten save dependency, loader and idempotent exit hooks.
   'server/src/art/store.ts': 839,
 }
 
@@ -47,7 +47,8 @@ const LARGER = {
 // Save-profile registry, reused identities and actual storage/history isolation across reopen.
 // Bounded save protocol inspection and read-only legacy candidate inventory.
 // Verified copy-only migration, explicit selection, retained history and retry safety.
-const TEST_LINES = 16336
+// Preview API identity checks, cross-profile rejection and browser queue isolation.
+const TEST_LINES = 16410
 const TEST_ROOM = 100
 
 const problems = []

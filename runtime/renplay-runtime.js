@@ -242,11 +242,11 @@
     })
   }
 
-  // ~/.renpy is shared by games, never by accounts (including unsent changes).
-  function localKey(path) { return String(cfg.userId) + ':' + path }
+  // Preview profiles include the account and installation identity and runtime generation.
+  function localKey(path) { return String(cfg.userId) + ':' + (cfg.saveProfile ? 'profile:' + cfg.saveProfile + ':' : '') + path }
   function idbPut(path, data, mtime, synced, base) {
     return idbTx('readwrite', function (s) {
-      s.put({ key: localKey(path), userId: cfg.userId, game: cfg.id, path: path, data: data, mtime: mtime, synced: synced ? 1 : 0, base: base })
+      s.put({ key: localKey(path), userId: cfg.userId, ...(cfg.saveProfile ? { profile: cfg.saveProfile } : {}), game: cfg.id, path: path, data: data, mtime: mtime, synced: synced ? 1 : 0, base: base })
     }).catch(function () {})
   }
 
@@ -254,7 +254,7 @@
     return idbTx('readonly', function (s) {
       return s.getAll()
     }).then(function (entries) {
-      return entries.filter(function (entry) { return entry.userId === cfg.userId })
+      return entries.filter(function (entry) { return entry.userId === cfg.userId && entry.profile === cfg.saveProfile })
     }).catch(function () {
       return []
     })
@@ -351,6 +351,7 @@
     var xhr = new XMLHttpRequest()
     xhr.open('GET', API + '/raw?path=' + encodeURIComponent(path), false)
     xhr.setRequestHeader('x-renplay-user', String(cfg.userId))
+    if (cfg.saveProfile) xhr.setRequestHeader('x-omniplay-save-profile', cfg.saveProfile)
     xhr.overrideMimeType('text/plain; charset=x-user-defined')
     xhr.send(null)
     if (xhr.status === 401) onSignedOut()
@@ -552,7 +553,7 @@
       .then(function (r) {
         // 409 on a delete: another device saved the file since, so it stays and comes back here.
         var deleteKept = !item.data && r.status === 409
-        if (!r.ok && !deleteKept && !(r.status === 404 && !item.data)) throw new Error('HTTP ' + r.status)
+        if (!r.ok && !deleteKept && !(r.status === 404 && !item.data && !cfg.saveProfile)) throw new Error('HTTP ' + r.status)
         state.online = true
         state.failures = 0
         state.lastSync = Date.now()
@@ -609,6 +610,7 @@
     var server = null
     return fetchJSON(API + '/boot', { cache: 'no-store' }, 3)
       .then(function (b) {
+        if (cfg.saveProfile && b.profile !== cfg.saveProfile) throw new Error('Save profile changed')
         server = b
         state.baseKnown = true
       })
@@ -646,7 +648,7 @@
           if (!server) {
             if (e.data) writeLocal(e.path, e.data, e.mtime)
             if (e.synced) state.known.set(e.path, { mtime: e.mtime, size: e.data ? e.data.length : 0, hash: e.data ? hash(e.data) : null })
-            else if (e.data) state.queue.set(e.path, { data: e.data, mtime: e.mtime, base: e.base === undefined ? null : e.base })
+            else state.queue.set(e.path, { data: e.data, mtime: e.mtime, base: e.base === undefined ? null : e.base })
             return
           }
           if (e.synced) return
@@ -787,6 +789,7 @@
       init = Object.assign({}, init)
       init.headers = new Headers(init.headers || {})
       init.headers.set('x-renplay-user', String(cfg.userId))
+      if (cfg.saveProfile) init.headers.set('x-omniplay-save-profile', cfg.saveProfile)
     }
     return nativeFetch(input, init).then(function (res) {
       if (res.status === 401) onSignedOut()

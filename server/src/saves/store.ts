@@ -57,6 +57,7 @@ export class SaveStore {
     private readonly keepVersions = 20,
     private readonly pinned: (saveDir: string, rel: string) => boolean = () => false,
     private readonly written: (saveDir: string, rel: string, before: Buffer | null, after: Buffer) => Promise<void> = async () => {},
+    private readonly validateWrite: (saveDir: string, rel: string, data: Buffer) => Promise<void> = async () => {},
   ) {}
 
   private dir(saveDir: string): string {
@@ -138,6 +139,7 @@ export class SaveStore {
     if (data.length > SAVE_FILE_BYTES) throw new HttpError(413, 'Save file too large')
     const full = safeJoin(this.dir(saveDir), rel)
     return this.locked(saveDir, async () => {
+      await this.validateWrite(saveDir, rel, data)
       let old: Buffer | null = null
       let oldMtime = 0
       try {

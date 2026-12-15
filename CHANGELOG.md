@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Add an opt-in Save Isolation development preview for separate test libraries. Ren’Py games use isolated save profiles and browser queues when enabled. Legacy save data stays in its original folders. The full migration and recovery interface is not ready yet.
+
 - Preserve the original common UI and media resources from the official Ren’Py 7 SDK in legacy browser builds, including classic themes. Verify that the running browser engine can read their original graphics.
 
 - Adapt the known desktop singleton library during legacy web imports. Browser games no longer need its unavailable native file lock. Filter routine Python bytecode regeneration messages from startup diagnostics.

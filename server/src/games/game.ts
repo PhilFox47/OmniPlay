@@ -17,6 +17,7 @@ import { isWebGame, parseJson, type Db, type GameRow, type GameSource } from '..
 import type { JobManager } from '../jobs/manager.js'
 import type { ProgressStore } from '../progress/store.js'
 import type { SaveStore } from '../saves/store.js'
+import type { SaveStores } from '../saves/stores.js'
 import type { Overlays } from './mods.js'
 import type { Game } from '../shared/api.js'
 import { gameMetadata } from './metadata.js'
@@ -29,6 +30,7 @@ export interface GameParts {
   accounts: Accounts
   progress: ProgressStore
   saves: SaveStore
+  saveStores?: SaveStores
   jobs: JobManager
   overlays: Overlays
   catalog: Catalog
@@ -42,15 +44,17 @@ export async function toGame(game: GameRow, deps: GameParts): Promise<Game> {
   let latestSave: { file: string; label: string; name: string; ctime: number; runtime: number | undefined; screenshot: string | null; screenshotHash?: string | null } | null = null
   let latestFile: { name: string; mtimeMs: number; size: number } | null = null
   let saves = { count: 0, latest: 0 }
+  const active = deps.cfg.saveIsolationPreview && !isWebGame(row) && row.engine ? deps.saveStores?.profile(deps.accounts.current().id, row.id) : null
+  const store = active?.store ?? deps.saves, dir = active?.dir ?? row.save_dir
   if (row.save_dir && row.family === 'artemis') {
     const snapshot = await deps.saves.stat(row.save_dir, ARTEMIS_STORAGE_FILE)
     if (snapshot) saves.latest = snapshot.mtimeMs
   } else if (row.save_dir) {
     try {
-      const files = (await deps.saves.list(row.save_dir)).filter((f) => f.name.endsWith('.save') && !f.name.startsWith('_') && !f.name.includes('/'))
+      const files = (await store.list(dir)).filter((f) => f.name.endsWith('.save') && !f.name.startsWith('_') && !f.name.includes('/'))
       saves = { count: files.length, latest: files.reduce((m, f) => Math.max(m, f.mtimeMs), 0) }
       for (const f of files) {
-        const meta = await cachedSaveMeta(deps.saves, row.save_dir, f)
+        const meta = await cachedSaveMeta(store, dir, f)
         if (!meta) continue
         const ctime = meta.ctime ? meta.ctime * 1000 : f.mtimeMs
         if (!latestSave || ctime > latestSave.ctime) {
@@ -74,7 +78,7 @@ export async function toGame(game: GameRow, deps: GameParts): Promise<Game> {
   const blurred = deps.content.blurs(row)
   if (blurred && latestSave && latestFile && row.save_dir) {
     // Only the picture's hash, a soft blur of its colours.
-    latestSave.screenshotHash = latestSave.screenshot ? await cachedSceneHash(deps.saves, row.save_dir, latestFile) : null
+    latestSave.screenshotHash = latestSave.screenshot ? await cachedSceneHash(store, dir, latestFile) : null
     latestSave.screenshot = null
   }
   return {

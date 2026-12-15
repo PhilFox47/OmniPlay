@@ -158,6 +158,8 @@ export interface Config {
   imageQuality: number
   imageConcurrency: number
   saveHistoryVersions: number
+  /** Opt-in developer preview. Use an isolated test library. */
+  saveIsolationPreview?: boolean
   /** Where the daily save backup goes, or null when backups are off. */
   backupDir: string | null
   backupKeep: number
@@ -255,6 +257,7 @@ export function loadConfig(): Config {
     imageQuality: int('RENPLAY_IMAGE_QUALITY'),
     imageConcurrency: int('RENPLAY_IMAGE_CONCURRENCY'),
     saveHistoryVersions: int('RENPLAY_SAVE_HISTORY'),
+    saveIsolationPreview: bool('OMNIPLAY_SAVE_ISOLATION_PREVIEW') && !bool('RENPLAY_DEMO'),
     backupDir: (() => {
       const raw = text('RENPLAY_BACKUP_DIR')
       if (raw.toLowerCase() === 'off') return null

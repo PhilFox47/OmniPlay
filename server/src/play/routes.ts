@@ -57,6 +57,7 @@ export function createPlayRouter(s: Services): Router {
       presplash: presplash ?? `/engine/${game.engine}/${ENGINE_FILES.presplash}`,
       runtimeVersion,
       userId: accounts.current().id,
+      ...(cfg.saveIsolationPreview ? { saveProfile: s.saveStores.profile(accounts.current().id, game.id).profile.id } : {}),
     })
     res.setHeader('Cache-Control', 'private, no-store')
     res.setHeader('Content-Security-Policy', frameAncestors)
@@ -317,6 +318,7 @@ export interface PageOptions {
   presplash: string
   runtimeVersion: string
   userId?: number
+  saveProfile?: string
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -330,6 +332,7 @@ export function renderPage(template: string, o: PageOptions): string {
     userId: o.userId ?? 1,
     build: o.build,
     saveDir: o.saveDir,
+    ...(o.saveProfile ? { saveProfile: o.saveProfile } : {}),
     screen: o.screen,
     title: o.title,
     engineBase: `/engine/${o.engine}/`,

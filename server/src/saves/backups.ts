@@ -168,6 +168,13 @@ export class SaveBackups {
           count++
         }
       }
+      for (const u of users) {
+        for (const f of await walkFiles(join(this.saveStores.folder(u.id), 'save-profiles'))) {
+          if (f.rel.startsWith('.migration-')) continue
+          zip.addFile(f.full, `save-profiles/${u.id}/${f.rel}`, { mtime: new Date(f.mtimeMs) })
+          count++
+        }
+      }
       zip.addBuffer(Buffer.from(`Renplay save backup, ${new Date().toISOString()}.\n${count} files: each person's saves under <id>-<username>/<save folder>/.\nTo restore a game's saves, import its folder from the game's page, under Saves.\n`), 'README.txt')
       zip.end()
       await done

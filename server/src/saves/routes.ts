@@ -8,7 +8,8 @@ import { slotInfo } from '../shared/saveslot.js'
 import { readZipEntries } from '../util/zip.js'
 import { cachedSaveMeta, cachedSceneHash } from './cache.js'
 import { createSavesImportRouter } from './import-routes.js'
-import { SHARED_DIRS } from './store.js'
+import { SHARED_DIRS, type SaveStore } from './store.js'
+import { folderKey } from './folders.js'
 import { ARTEMIS_STORAGE_FILE } from '../shared/html.js'
 import { parseArtemisSnapshot } from './artemis.js'
 import type { Services } from '../services.js'
@@ -26,8 +27,7 @@ function gameSaves(s: Services): Router {
   const me = () => s.accounts.current().id
   // What each person's saves and their history take, counted again at most every 5 seconds.
   const used = new Map<string, { at: number; size: Promise<{ bytes: number; files: number }> }>()
-  const usedSize = () => {
-    const store = s.saves
+  const usedSize = (store: SaveStore = s.saves) => {
     let u = used.get(store.root)
     if (!u || Date.now() - u.at > 5000) {
       u = { at: Date.now(), size: Promise.all([dirSize(store.root), dirSize(store.historyRoot)]).then(([a, b]) => ({ bytes: a.bytes + b.bytes, files: a.files + b.files })) }
@@ -49,6 +49,47 @@ function gameSaves(s: Services): Router {
     return g.save_dir
   }
 
+  const scope = (g: GameRow) => {
+    if (s.cfg.saveIsolationPreview && isRenpy(g) && g.engine) return saveStores.profile(me(), g.id)
+    return { profile: null, store: s.saves, dir: g.save_dir, noteDir: g.save_dir }
+  }
+  const runtimeScope = (req: Request, g: GameRow) => {
+    const active = scope(g)
+    const supplied = req.header('x-omniplay-save-profile')
+    if (active.profile ? supplied !== active.profile.id : supplied !== undefined) throw new HttpError(412, 'This save profile is no longer active. Reopen the game.')
+    return active
+  }
+  const runtimePath = (req: Request, g: GameRow) => {
+    const active = runtimeScope(req, g)
+    if (!active.profile) return { ...resolvePath(req.query['path']), store: active.store, noteDir: null }
+    const rel = cleanRelPath(req.query['path'])
+    const slash = rel.indexOf('/')
+    if (slash < 1) throw new HttpError(400, 'Path must be inside a save folder')
+    const top = rel.slice(0, slash), name = rel.slice(slash + 1)
+    if (top === 'tokens') return { dir: top, name, store: s.saves, noteDir: null }
+    if (top === 'persistent') return { dir: top, name, store: active.store, noteDir: null }
+    if (!g.save_dir || top !== g.save_dir) throw new HttpError(412, 'The save folder does not belong to this profile')
+    return { dir: active.dir, name, store: active.store, noteDir: active.noteDir }
+  }
+
+  const checkLegacy = (g: GameRow) => {
+    if (db.allGames().some(other => folderKey(other.save_dir) === folderKey(g.save_dir) && content.hides(other))) throw new HttpError(404, 'Save folder not found')
+  }
+  router.get('/:id/profile', async (req, res) => {
+    const g = game(req), active = scope(g)
+    if (!active.profile) throw new HttpError(404, 'Save profile preview is not enabled')
+    checkLegacy(g)
+    res.json({ profile: active.profile.id, domain: active.profile.domain, ...await saveStores.inspectLegacy(me(), g.id) })
+  })
+  router.post('/:id/profile/migrate', async (req, res) => {
+    const g = game(req), active = scope(g)
+    if (!active.profile) throw new HttpError(404, 'Save profile preview is not enabled')
+    checkLegacy(g)
+    if (req.body?.profile !== active.profile.id || !Array.isArray(req.body?.files) || req.body.files.some((f: unknown) => !f || typeof f !== 'object' || typeof (f as { name?: unknown }).name !== 'string' || typeof (f as { sha256?: unknown }).sha256 !== 'string')) throw new HttpError(400, 'Choose a profile and files to migrate')
+    const result = await saveStores.migrateLegacy(me(), g.id, { profile: active.profile.id, files: req.body.files })
+    res.json({ profile: result.profile, imported: result.selected.length, archived: result.archived.length })
+  })
+
   /**
    * Everything the in-game runtime needs before Ren'Py starts. ~/.renpy is one
    * central tree shared by all games, like on desktop: this game's save folder
@@ -57,20 +98,24 @@ function gameSaves(s: Services): Router {
    */
   router.get('/:id/boot', async (req, res) => {
     const g = game(req)
+    const active = runtimeScope(req, g)
     const files: Array<{ path: string; data: string; mtime: number }> = []
     const lazy: Array<{ path: string; size: number; mtime: number }> = []
     if (g.save_dir) {
-      for (const f of await s.saves.list(g.save_dir)) {
-        files.push({ path: `${g.save_dir}/${f.name}`, data: (await s.saves.read(g.save_dir, f.name)).toString('base64'), mtime: f.mtimeMs })
+      for (const f of await active.store.list(active.dir)) {
+        files.push({ path: `${g.save_dir}/${f.name}`, data: (await active.store.read(active.dir, f.name)).toString('base64'), mtime: f.mtimeMs })
       }
     }
-    for (const t of await s.saves.sharedFiles()) files.push({ path: t.name, data: t.data.toString('base64'), mtime: t.mtimeMs })
-    for (const dir of await s.saves.listDirs()) {
+    if (active.profile) {
+      for (const f of await s.saves.list('tokens')) files.push({ path: 'tokens/' + f.name, data: (await s.saves.read('tokens', f.name)).toString('base64'), mtime: f.mtimeMs })
+      for (const f of await active.store.list('persistent')) files.push({ path: 'persistent/' + f.name, data: (await active.store.read('persistent', f.name)).toString('base64'), mtime: f.mtimeMs })
+    } else for (const t of await s.saves.sharedFiles()) files.push({ path: t.name, data: t.data.toString('base64'), mtime: t.mtimeMs })
+    for (const dir of active.profile ? [] : await s.saves.listDirs()) {
       if (dir === g.save_dir || !allowedDir(dir)) continue
       for (const f of await s.saves.list(dir)) lazy.push({ path: `${dir}/${f.name}`, size: f.size, mtime: f.mtimeMs })
     }
     res.setHeader('Cache-Control', 'no-store')
-    res.json({ saveDir: g.save_dir || null, files, lazy, serverTime: Date.now() })
+    res.json({ saveDir: g.save_dir || null, files, lazy, serverTime: Date.now(), ...(active.profile ? { profile: active.profile.id } : {}) })
   })
 
   /** The version the device last saw, for the conflict rule. Older runtimes send none. */
@@ -109,25 +154,25 @@ function gameSaves(s: Services): Router {
   /** Raw read of any file in the central tree (lazy files in the runtime). */
   router.get('/:id/raw', async (req, res) => {
     const g = game(req)
-    const { dir, name } = resolvePath(req.query['path'])
+    const { dir, name, store } = runtimePath(req, g)
     artemisPath(g, dir, name)
-    const data = await s.saves.read(dir, name)
+    const data = await store.read(dir, name)
     res.setHeader('Cache-Control', 'no-store')
     // The version sent, so a device that loads it knows what it saw.
-    res.setHeader('X-Renplay-Mtime', String((await s.saves.stat(dir, name))?.mtimeMs ?? 0))
+    res.setHeader('X-Renplay-Mtime', String((await store.stat(dir, name))?.mtimeMs ?? 0))
     res.type('application/octet-stream').send(data)
   })
 
   // The body is refused while it arrives once it passes the limit, never held whole in memory.
   router.put('/:id/file', express.raw({ type: () => true, limit: limits.file }), async (req, res) => {
     const g = game(req)
-    const { dir, name } = resolvePath(req.query['path'])
+    const { dir, name, store } = runtimePath(req, g)
     const artemis = artemisPath(g, dir, name)
     const body = req.body as Buffer
     if (!Buffer.isBuffer(body)) throw new HttpError(400, 'Expected a binary body')
     if (body.length > limits.file) throw new HttpError(413, `A save here can be at most ${Math.round(limits.file / (1 << 20))} MB`)
     if (Number.isFinite(limits.total)) {
-      const size = await usedSize()
+      const size = await usedSize(store)
       if (size.bytes + body.length > limits.total || size.files >= limits.files) throw new HttpError(507, 'The saves here are full until the next fresh start')
     }
     const mtime = Number(req.header('x-mtime')) || undefined
@@ -138,30 +183,31 @@ function gameSaves(s: Services): Router {
     }
     const rawUnanswered = req.header('x-unanswered')
     const unanswered = rawUnanswered && /^[0-9a-f]{1,8}:\d{1,9}$/.test(rawUnanswered) ? rawUnanswered : undefined
-    const f = await s.saves.write(dir, name, body, { mtimeMs: mtime, reason: 'game', base, unanswered, everyKind: artemis })
+    const f = await store.write(dir, name, body, { mtimeMs: mtime, reason: 'game', base, unanswered, everyKind: artemis })
     res.json({ ok: true, size: f.size, mtime: f.mtimeMs, sha1: sha1(body), ...(f.conflict ? { conflict: f.conflict } : {}) })
   })
 
   router.delete('/:id/file', async (req, res) => {
     const g = game(req)
-    const { dir, name } = resolvePath(req.query['path'])
+    const { dir, name, store, noteDir } = runtimePath(req, g)
     if (artemisPath(g, dir, name)) throw new HttpError(400, 'Delete native saves through the game')
-    const removed = await s.saves.remove(dir, name, 'game-delete', baseHeader(req))
+    const removed = await store.remove(dir, name, 'game-delete', baseHeader(req))
     // Another device saved it since this one last saw it: the save stays, and the device loads it.
     if (removed === 'changed') {
-      res.status(409).json({ conflict: 'kept', mtime: (await s.saves.stat(dir, name))?.mtimeMs ?? 0 })
+      res.status(409).json({ conflict: 'kept', mtime: (await store.stat(dir, name))?.mtimeMs ?? 0 })
       return
     }
-    if (removed && name.endsWith('.save') && !name.includes('/')) saveStores.dropNote(me(), dir, name)
+    if (removed && name.endsWith('.save') && !name.includes('/')) saveStores.dropNote(me(), noteDir ?? dir, name)
     res.json({ ok: true })
   })
 
   /** Reported by the runtime after Ren'Py starts (config.save_directory). */
   router.post('/:id/save-dir', async (req, res) => {
     const g = game(req)
+    const active = runtimeScope(req, g)
     const sd = req.body?.saveDir
-    if (!isSaveDirName(sd) || sd === 'tokens' || sd === 'persistent') throw new HttpError(400, 'Invalid save folder')
-    if (sd !== g.save_dir) {
+    if (!isSaveDirName(sd) || ['tokens', 'persistent'].includes(folderKey(sd))) throw new HttpError(400, 'Invalid save folder')
+    if (!active.profile && sd !== g.save_dir) {
       // Reporting a folder must not relabel a hidden game's (or an orphaned) saves as safe.
       const existing = db.allGames().filter((other) => other.id !== g.id && other.save_dir === sd)
       if (existing.some((other) => content.hides(other)) || (!existing.length && !allowedDir(sd) && (await s.saves.list(sd)).length)) throw new HttpError(404, 'Save folder not found')
@@ -185,8 +231,9 @@ function gameSaves(s: Services): Router {
       res.json({ saveDir: null, slots: [], other: [], conflicts: [] } satisfies SavesResponse)
       return
     }
-    const files = await s.saves.list(g.save_dir)
-    const notes = saveStores.notes(me(), g.save_dir)
+    const active = scope(g)
+    const files = await active.store.list(active.dir)
+    const notes = saveStores.notes(me(), active.noteDir)
     const slots: SaveSlot[] = []
     const other: SavesResponse['other'] = []
     for (const f of files) {
@@ -195,7 +242,7 @@ function gameSaves(s: Services): Router {
         continue
       }
       const info = slotInfo(f.name)
-      const meta = await cachedSaveMeta(s.saves, g.save_dir, f)
+      const meta = await cachedSaveMeta(active.store, active.dir, f)
       slots.push({
         file: f.name,
         size: f.size,
@@ -211,7 +258,7 @@ function gameSaves(s: Services): Router {
         runtime: meta?.runtime,
         // Blurred: the save's picture is the adult game's art and never leaves the server.
         screenshot: meta?.hasScreenshot && !content.blurs(g) ? `/api/saves/${g.id}/screenshot?user=${me()}&file=${encodeURIComponent(f.name)}&v=${f.mtimeMs}` : null,
-        screenshotHash: meta?.hasScreenshot && content.blurs(g) ? await cachedSceneHash(s.saves, g.save_dir, f) : null,
+        screenshotHash: meta?.hasScreenshot && content.blurs(g) ? await cachedSceneHash(active.store, active.dir, f) : null,
         valid: !!meta,
         title: notes.get(f.name)?.title || null,
         note: notes.get(f.name)?.note || null,
@@ -220,14 +267,15 @@ function gameSaves(s: Services): Router {
     }
     slots.sort((a, b) => b.ctime - a.ctime)
     // Second versions the conflict rule kept in History during the last two weeks.
-    const conflicts = await s.saves.conflicts(g.save_dir, Date.now() - 14 * 24 * 3600_000)
-    res.json({ saveDir: g.save_dir, slots, other, conflicts, sync: isRenpy(g) && syncCodesOn(db) } satisfies SavesResponse)
+    const conflicts = await active.store.conflicts(active.dir, Date.now() - 14 * 24 * 3600_000)
+    res.json({ saveDir: g.save_dir, slots, other, conflicts, sync: !active.profile && isRenpy(g) && syncCodesOn(db) } satisfies SavesResponse)
   })
 
   // ---- Ren'Py Sync codes ------------------------------------------------------
 
   const syncGame = (req: Request): string => {
     const g = game(req)
+    if (scope(g).profile) throw new HttpError(409, 'Sync codes are not available in the save profile preview')
     if (!syncCodesOn(db)) throw new HttpError(409, 'Sync codes are off. An admin can turn them on in Settings.')
     if (!isRenpy(g)) throw new HttpError(409, 'Sync codes are for Ren’Py games.')
     return requireSaveDir(g)
@@ -258,7 +306,8 @@ function gameSaves(s: Services): Router {
   /** A save's name, note and pin for this person. The save file itself is not touched. */
   router.put('/:id/meta', async (req, res) => {
     const g = game(req)
-    const saveDir = requireSaveDir(g)
+    requireSaveDir(g)
+    const active = scope(g), saveDir = active.noteDir
     const file = cleanRelPath(req.query['file'])
     if (!file.endsWith('.save') || file.includes('/')) throw new HttpError(400, 'Choose a save file')
     const b = req.body ?? {}
@@ -274,7 +323,7 @@ function gameSaves(s: Services): Router {
       pinned_at: b.pinned === undefined ? row.pinned_at : b.pinned ? row.pinned_at || new Date().toISOString() : '',
     }
     // What the save holds, so the name follows it when Ren'Py moves it to another file.
-    const held = await s.saves.read(saveDir, file).then(sha1, () => '')
+    const held = await active.store.read(active.dir, file).then(sha1, () => '')
     saveStores.setNote(user, saveDir, file, next, held)
     res.json({ ok: true, title: next.title || null, note: next.note || null, pinnedAt: next.pinned_at || null })
   })
@@ -283,7 +332,9 @@ function gameSaves(s: Services): Router {
     const g = game(req)
     if (content.blurs(g)) throw new HttpError(404, 'No screenshot')
     const name = cleanRelPath(req.query['file'])
-    const png = await readSaveScreenshot(await s.saves.read(requireSaveDir(g), name))
+    requireSaveDir(g)
+    const active = scope(g)
+    const png = await readSaveScreenshot(await active.store.read(active.dir, name))
     if (!png) throw new HttpError(404, 'No screenshot')
     if (req.query['user'] !== undefined && req.query['user'] !== String(me())) throw new HttpError(404, 'Screenshot not found')
     res.setHeader('Cache-Control', 'private, no-store')
@@ -293,7 +344,9 @@ function gameSaves(s: Services): Router {
   router.get('/:id/download', async (req, res) => {
     const g = game(req)
     const name = cleanRelPath(req.query['file'])
-    const data = await s.saves.read(requireSaveDir(g), name)
+    requireSaveDir(g)
+    const active = scope(g)
+    const data = await active.store.read(active.dir, name)
     res.attachment(name.split('/').pop()!)
     res.type('application/octet-stream').send(data)
   })
@@ -301,9 +354,11 @@ function gameSaves(s: Services): Router {
   router.delete('/:id/slot', async (req, res) => {
     const g = game(req)
     const file = cleanRelPath(req.query['file'])
-    const ok = await s.saves.remove(requireSaveDir(g), file, 'user-delete')
+    requireSaveDir(g)
+    const active = scope(g)
+    const ok = await active.store.remove(active.dir, file, 'user-delete')
     if (!ok) throw new HttpError(404, 'Save not found')
-    saveStores.dropNote(me(), requireSaveDir(g), file)
+    saveStores.dropNote(me(), active.noteDir, file)
     res.json({ ok: true })
   })
 
@@ -312,12 +367,15 @@ function gameSaves(s: Services): Router {
     const dir = requireSaveDir(g)
     res.attachment(`${g.id}-saves-${new Date().toISOString().slice(0, 10)}.zip`)
     res.type('application/zip')
-    await s.saves.exportZip([dir], res, { includeTokens: req.query['tokens'] === '1' })
+    const active = scope(g)
+    if (active.profile) await active.store.exportZip([active.dir], res)
+    else await s.saves.exportZip([dir], res, { includeTokens: req.query['tokens'] === '1' })
   })
 
   router.post('/:id/import', saveImport('files', async (req, res) => {
     const g = game(req)
     const dir = requireSaveDir(g)
+    if (scope(g).profile) throw new HttpError(409, 'Use the explicit legacy migration in the save profile preview')
     const files = (req.files as Express.Multer.File[] | undefined) ?? []
     if (!files.length) throw new HttpError(400, 'No files uploaded')
     // Process one bounded file at a time, never materialize the multipart request in memory.
@@ -335,6 +393,7 @@ function gameSaves(s: Services): Router {
     const g = game(req)
     const target = db.getGame(assertSlug(req.body?.target))
     if (!target || content.hides(target)) throw new HttpError(404, 'Target game not found')
+    if (scope(g).profile || scope(target).profile) throw new HttpError(409, 'Cross-profile transfers are not available in the preview')
     const toDir = requireSaveDir(target)
     const name = await s.saves.copySave(requireSaveDir(g), cleanRelPath(req.body?.file), toDir)
     res.json({ ok: true, file: name, target: target.id })
@@ -343,14 +402,18 @@ function gameSaves(s: Services): Router {
   router.get('/:id/history', async (req, res) => {
     const g = game(req)
     const name = typeof req.query['file'] === 'string' ? cleanRelPath(req.query['file']) : undefined
-    res.json({ versions: await s.saves.history(requireSaveDir(g), name) } satisfies SaveVersions)
+    requireSaveDir(g)
+    const active = scope(g)
+    res.json({ versions: await active.store.history(active.dir, name) } satisfies SaveVersions)
   })
 
   router.post('/:id/history/restore', async (req, res) => {
     const g = game(req)
     const id = req.body?.id
     if (typeof id !== 'string') throw new HttpError(400, 'Missing version id')
-    const f = await s.saves.restoreVersion(requireSaveDir(g), id)
+    requireSaveDir(g)
+    const active = scope(g)
+    const f = await active.store.restoreVersion(active.dir, id)
     res.json({ ok: true, file: f })
   })
 
