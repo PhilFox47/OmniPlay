@@ -185,6 +185,8 @@ async function verifyConversions() {
     'Original/game/audio.rpa':fixtureRpa({'audio/base.txt':'base audio'}),
     'Original/game/fonts.rpa':fixtureRpa({'fonts/base.txt':'base font'}),
     'Original/game/images.rpa':fixtureRpa({'images/proof.txt':'original image'}),
+    'Original/game/python-packages/singleton.py':'import sys\nclass SingleInstance:\n    def __init__(self, flavor_id=""):\n        self.initialized = False\n        import fcntl\n        fcntl.lockf(self.fp, fcntl.LOCK_EX | fcntl.LOCK_NB)\n    def __del__(self):\n        if not self.initialized:\n            return\n',
+    'Original/game/python-packages/singleton.pyo':'obsolete bytecode',
     'Original/game/scripts.rpa':fixtureRpa({'options.rpy':options(originalTitle),'script.rpy':script}),
   })
   const original=await waitConversion(await api('/api/imports','POST',{source:{kind:'archive',path:originalPath}}),originalTitle)
@@ -202,6 +204,20 @@ async function verifyConversions() {
   assert.equal(await execute(legacy,'renpy.take_screenshot()\nrenpy.save("conversion-proof")\nresult = renpy.can_load("conversion-proof")'),true)
   assert.equal(await legacy.evaluate(()=>window.__renplayRuntime.flush(10000)),true)
   await legacy.context().close()
+  // A legacy mod with loose replacement scripts still needs DDLC's separate
+  // Python helper before Ren'Py finishes loading the scripts.
+  const looseTitle='OmniPlay Legacy Loose Conversion'
+  const loosePath=await uploadConversionZip('conversion-loose.zip',{
+    'Loose/game/options.rpy':options(looseTitle),
+    'Loose/game/script.rpy':script,
+    'Loose/game/definitions.rpy':'python early:\n    import singleton\n    instance = singleton.SingleInstance()\n    assert not instance.initialized\n',
+  })
+  const loose=await waitConversion(await api('/api/imports','POST',{source:{kind:'archive',path:loosePath},conversion}),looseTitle)
+  assert.equal(loose.engine,'7.8.7')
+  assert.equal(loose.source.conversion.strategy,'assets')
+  const loosePage=await open(loose,true)
+  assert.equal(await execute(loosePage,'result = not instance.initialized'),true)
+  await loosePage.context().close()
   const modernPath=await uploadConversionZip('conversion-modern.zip',{
     'Modern/game/options.rpy':options(modernTitle),
     'Modern/game/script.rpy':script,

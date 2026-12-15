@@ -70,7 +70,8 @@ export async function combineDdlc(base: ArchiveSource, mod: ArchiveSource, reque
   const original = relativeEntries(base, root)
   const modifications = relativeEntries(mod, layout.root, layout.flat)
   const modPaths = [...modifications.keys()]
-  const ownRuntime = modifications.has('renpy/vc_version.py') || modifications.has('renpy/__init__.py') || pythonOf(modPaths, '') !== undefined
+  const modPython = pythonOf(modPaths, '')
+  const ownRuntime = modifications.has('renpy/vc_version.py') || modifications.has('renpy/__init__.py') || modPython !== undefined
   const modScripts = new Set<string>(), packedModPaths = new Set<string>()
   let scriptArchive = false
   for (const [name, entry] of modifications) {
@@ -97,7 +98,11 @@ export async function combineDdlc(base: ArchiveSource, mod: ArchiveSource, reque
     if (engineData.test(name) && ownRuntime) continue
     if (name.startsWith('game/')) {
       const rel = name.slice(5)
-      if (strategy === 'assets' && !['audio.rpa','fonts.rpa','images.rpa'].includes(rel.toLowerCase())) continue
+      // DDLC ships singleton as a loose Python helper, not inside scripts.rpa.
+      // Old mods can replace every script and still import it in python early.
+      // Inherit only the known source, not stale bytecode or desktop libraries.
+      const legacyHelper = rel === 'python-packages/singleton.py' && modPython !== 3
+      if (strategy === 'assets' && !legacyHelper && !['audio.rpa','fonts.rpa','images.rpa'].includes(rel.toLowerCase())) continue
       if (script.test(rel) && modScripts.has(scriptKey(rel))) continue
       // Loose mod scripts must not coexist with inherited compiled versions
       // of the same script inside the original archive (or vice versa).

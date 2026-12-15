@@ -209,6 +209,8 @@ describe('DDLC total conversion archive composition', () => {
     'Original/game/fonts.rpa': buildRpa({'font.ttf':bytes('font')}),
     'Original/game/images.rpa': buildRpa({'images/a.png':bytes('image')}),
     'Original/game/scripts.rpa': buildRpa({'script.rpyc':bytes('old script'), 'options.rpyc':bytes('old options')}),
+    'Original/game/python-packages/singleton.py': bytes('original singleton source'),
+    'Original/game/python-packages/singleton.pyo': bytes('stale bytecode'),
     'Original/game/firstrun': bytes('old state'),
     'Original/game/saves/persistent': bytes('private'),
     'Original/game/cache/build_info.json': bytes('{"name":"Original"}'),
@@ -244,8 +246,22 @@ describe('DDLC total conversion archive composition', () => {
     expect(paths).not.toContain('game/scripts.rpa')
     expect(paths).not.toContain('lib/windows-i686/python27.dll')
     expect(paths).toContain('game/images.rpa')
+    expect(paths).not.toContain('game/python-packages/singleton.py')
     expect(paths).toContain('lib/py3-windows-x86_64/python3.dll')
     expect(combined.source.entries.find(e=>e.path==='characters/monika.chr')?.inherited).toBeUndefined()
+  })
+  it('inherits the loose DDLC singleton source when a legacy mod replaces all scripts', async () => {
+    const mod = source({'game/definitions.rpy':bytes('python early:\n    import singleton')})
+    const combined = await combineDdlc(base(),mod,'auto')
+    expect(combined.strategy).toBe('assets')
+    const paths = combined.source.entries.map(e=>e.path)
+    expect(paths).toContain('game/python-packages/singleton.py')
+    expect(paths).not.toContain('game/python-packages/singleton.pyo')
+    expect(paths).not.toContain('game/scripts.rpa')
+    const own = source({'game/definitions.rpy':bytes('python early:\n    import singleton'),'game/python-packages/singleton.py':bytes('mod singleton')})
+    const overridden = await combineDdlc(base(),own,'assets')
+    expect(overridden.source.entries.filter(e=>e.path==='game/python-packages/singleton.py')).toHaveLength(1)
+    expect(overridden.source.entries.find(e=>e.path==='game/python-packages/singleton.py')?.inherited).toBeUndefined()
   })
   it('filters a stale compiled counterpart in an explicitly additive overlay and rejects an invalid base', async () => {
     const mod = source({'game/script.rpy':bytes('label start:')})

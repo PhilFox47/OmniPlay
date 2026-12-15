@@ -62,7 +62,8 @@ const LARGER = {
 // Checkpoint authorization, isolation, reset and backup round-trip.
 // Personal file editor permissions, live session exclusion and revision restore.
 // Total conversion archive composition, dependency guards and private MultiPersistent coverage.
-const TEST_LINES = 16876
+// Loose legacy DDLC Python helper inheritance and mod override regression.
+const TEST_LINES = 16892
 const TEST_ROOM = 100
 
 const problems = []
