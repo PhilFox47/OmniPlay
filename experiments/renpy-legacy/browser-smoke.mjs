@@ -187,6 +187,7 @@ try {
     await verifyPlayTime(original)
     await verifyGameFiles(original)
     await verifyLiveFiles(original)
+    const expectedPlayTime=(await api('/api/games/'+original.id)).game.playTime
     const reinstall=async (engine) => {
       const job=await api('/api/games/'+original.id+'/reinstall','POST',{engine,reapplyMods:false})
       for(let i=0;i<240;i++) {
@@ -194,7 +195,7 @@ try {
         if(entry && ['failed','error','cancelled'].includes(entry.status)) throw Error(JSON.stringify(entry))
         const game=(await api('/api/games/'+original.id)).game
         if(game.status==='installed' && game.engine===engine && game.playUrl && (!entry || ['done','completed','success'].includes(entry.status))) {
-          assert.equal(game.playTime,45245,'Runtime reinstall must preserve the corrected total')
+          assert.equal(game.playTime,expectedPlayTime,'Runtime reinstall must preserve the corrected total and live test play time')
           return game
         }
         await sleep(1000)

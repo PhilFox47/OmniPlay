@@ -229,9 +229,10 @@ export class ProjectFilesStore {
 
   /** Offline editor changes are one atomic revision. No prepared save
    * checkpoint is replaced and recovery never rolls back ordinary saves. */
-  async edit(expectedRevision: number, mutate: (changes: ProjectFileChange[]) => ProjectFileChange[]): Promise<ProjectFilesSnapshot> {
+  async edit(expectedRevision: number, mutate: (changes: ProjectFileChange[]) => ProjectFileChange[], guard?: () => void): Promise<ProjectFilesSnapshot> {
     return this.saves.withFolder(this.dir, async () => {
       this.assertClosed()
+      guard?.()
       const record = await this.load()
       if (record.pending || !revisionValid(expectedRevision) || record.current.revision !== expectedRevision || expectedRevision >= Number.MAX_SAFE_INTEGER) throw new HttpError(409, 'The personal project changed or needs recovery. Refresh the files.')
       const changes = validateProjectChanges(mutate(record.current.changes), this.policy)
@@ -239,6 +240,7 @@ export class ProjectFilesStore {
       await this.archive('history', String(record.current.revision).padStart(16, '0'), record.current)
       record.current = { ...record.current, revision: expectedRevision + 1, changes }
       record.lastCommit = null
+      guard?.()
       await this.write(record)
       return record.current
     })

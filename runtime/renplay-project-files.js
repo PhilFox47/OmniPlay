@@ -233,6 +233,7 @@ function projectFilesRuntime(config, io) {
       // collided with a base resource using a different spelling.
       scanFiles()
       applied = true
+      presence(false)
       heartbeat = setInterval(function () { presence(false) }, 15000)
       kick()
     } catch (e) { fail(e); throw e }

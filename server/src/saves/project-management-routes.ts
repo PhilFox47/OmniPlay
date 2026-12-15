@@ -113,17 +113,23 @@ export function createProjectManagementRouter(s: Services): Router {
     res.json(await journal!.recovery(req.query.kind, req.query.id))
   })
   router.post('/:id/project/manage', async (req, res) => {
-    const { game, config, journal } = await context(req, true)
+    const { game, config, journal, active } = await context(req, true)
+    const guard = () => {
+      const current = s.content.game(game.id)
+      const user = s.accounts.current().id
+      if (current.build !== game.build || current.engine !== game.engine || !usesSaveProfile(s.cfg, current, s.db, user) ||
+          s.saveStores.profile(user, game.id).profile.id !== active!.profile.id) throw new HttpError(412, 'The project build or profile changed. Refresh the files.')
+    }
     const base = await baseFiles(game, config!.policy)
     const action = req.body?.action
     if (action?.kind === 'recover') {
       const copy = await journal!.recovery(action.source, action.id)
       if (copy.baseBuild !== config!.baseBuild) throw new HttpError(409, 'This recovery copy belongs to a different project build')
       const changes = validateProjectChanges(copy.changes, config!.policy)
-      const snapshot = await journal!.edit(req.body?.expectedRevision, () => delta(base, effective(base, changes), config!.policy))
+      const snapshot = await journal!.edit(req.body?.expectedRevision, () => delta(base, effective(base, changes), config!.policy), guard)
       res.json({ snapshot })
     } else {
-      const snapshot = await journal!.edit(req.body?.expectedRevision, changes => edit(base, changes, config!.policy, action))
+      const snapshot = await journal!.edit(req.body?.expectedRevision, changes => edit(base, changes, config!.policy, action), guard)
       res.json({ snapshot })
     }
   })
