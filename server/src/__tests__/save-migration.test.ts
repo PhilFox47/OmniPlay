@@ -87,5 +87,9 @@ it('never overwrites an existing profile or accepts another profile identity', a
     await expect(f.stores.migrateLegacy(1, 'a', { profile: f.target.profile.id, files: [] })).rejects.toThrow(/already has data/)
     await expect(f.stores.migrateLegacy(1, 'a', { profile: f.stores.profile(1, 'b').profile.id, files: [] })).rejects.toThrow(/active profile/)
     expect(await f.target.store.read('data', 'persistent')).toEqual(persistent(2))
+    const adopted = await f.stores.migrateLegacy(1, 'a', { profile: f.target.profile.id, files: [], keepExisting: true }, true)
+    expect(adopted.selected).toEqual([])
+    expect(await f.target.store.read('data', 'persistent')).toEqual(persistent(2))
+    expect(usesSaveProfile({ ...loadConfig(), saveIsolationPreview: false }, f.db.getGame('a')!, f.db, 1)).toBe(true)
   } finally { f.close() }
 })

@@ -93,6 +93,7 @@ export function createPeopleRouter(s: Services): Router {
     accounts.invalidate()
     try {
       await saveStores.pauseWrites(id)
+      await saveStores.archiveMetadata(id)
       await mkdir(join(cfg.dataDir, 'users-removed'), { recursive: true })
       await rename(source, destination)
       db.raw.exec('BEGIN IMMEDIATE')

@@ -25,24 +25,25 @@ export default function SaveProfiles({ game }: { game: Game }) {
   const current = data.profiles.find(p => p.current)
   const files = data.files.filter(f => !!f.sha256 && !!f.format?.protocol && f.format.compatibility !== 'incompatible')
   const selection = files.filter(f => chosen[f.name] === f.sha256).map(f => ({ name: f.name, sha256: f.sha256! }))
-  const canMigrate = !current?.files
+  const canMigrate = !current?.hasStorage
+  const canAdopt = !!current?.hasStorage && !data.isolated
   const migrate = async () => {
     setConfirm(false)
     setBusy(true)
     try {
-      await post(path + '/profile/migrate', { profile: data.profile, files: selection })
+      await post(path + '/profile/migrate', { profile: data.profile, files: canAdopt ? [] : selection, keepExisting: canAdopt })
       setChosen({})
       for (const key of [['save-profiles', game.id], ['saves', game.id], ['game', game.id], ['games']]) void qc.invalidateQueries({ queryKey: key })
       toast('Save profiles updated. Original files are kept.', 'success')
     } catch (e) { toast(errorText(e), 'error') } finally { setBusy(false) }
   }
-  const download = async (id: string) => {
+  const download = async (id: string | null) => {
     try {
-      const res = await fetch(path + '/export?profile=' + encodeURIComponent(id) + '&tokens=1', { headers: deviceHeaders() })
+      const res = await fetch(path + '/export?' + (id ? 'profile=' + encodeURIComponent(id) : 'legacy=1'), { headers: deviceHeaders() })
       if (!res.ok) throw new Error('Could not export this profile')
       const url = URL.createObjectURL(await res.blob()), link = document.createElement('a')
       link.href = url
-      link.download = game.id + '-' + id.slice(0, 8) + '-saves.zip'
+      link.download = game.id + '-' + (id ? id.slice(0, 8) : 'legacy') + '-saves.zip'
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch (e) { toast(errorText(e), 'error') }
@@ -62,7 +63,7 @@ export default function SaveProfiles({ game }: { game: Game }) {
           </div>
         ))}
         {(data.files.length > 0 || !data.isolated) && <>
-          <b>Legacy files</b>
+          <div className="row wrap"><b className="grow">Legacy files</b>{data.files.length > 0 && <Pill size="sm" variant="q" onClick={() => void download(null)}>Export legacy files</Pill>}</div>
           <p className="small muted">Original files are never deleted. Select only files you know belong to this installation and runtime. An unknown format is not proof of compatibility.</p>
           {data.candidates.length > 1 && <p className="small amber">Several games share this legacy folder. Check the origin of each file.</p>}
           {data.files.map(f => {
@@ -73,11 +74,11 @@ export default function SaveProfiles({ game }: { game: Game }) {
               <span className="xs muted">{bytes(f.size)} · {f.format?.compatibility === 'incompatible' ? 'Incompatible' : eligible ? 'Unknown origin' : 'Archive only'}</span>
             </label>
           })}
-          {canMigrate ? <Pill variant="p" disabled={busy} onClick={() => setConfirm(true)}>{data.isolated ? 'Copy selected legacy files' : 'Activate save profiles'}</Pill> : <p className="small muted">This profile already contains files. Import individual saves from the save browser rather than replacing it.</p>}
+          {canMigrate ? <Pill variant="p" disabled={busy} onClick={() => setConfirm(true)}>{data.isolated ? 'Copy selected legacy files' : 'Activate save profiles'}</Pill> : canAdopt ? <Pill variant="p" disabled={busy} onClick={() => setConfirm(true)}>Activate existing profile</Pill> : <p className="small muted">This profile already contains files. Import individual saves from the save browser rather than replacing it.</p>}
         </>}
       </div>
       <Confirm open={confirm} onClose={() => setConfirm(false)} title="Activate save profiles?" confirmLabel="Continue" onConfirm={migrate}>
-        Close the game on all devices first. {selection.length} selected files will be copied. All legacy files remain available in the original folder. Reopen the game after this change.
+        Close the game on all devices first. {canAdopt ? 'The existing profile is kept unchanged.' : selection.length + ' selected files will be copied.'} All legacy files remain available in the original folder. Reopen the game after this change.
       </Confirm>
     </details>
   )

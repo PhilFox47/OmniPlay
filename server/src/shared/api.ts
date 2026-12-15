@@ -123,7 +123,7 @@ export interface SaveProfilesResponse {
   profile: string
   domain: 'python2' | 'python3'
   isolated: boolean
-  profiles: Array<{ id: string; domain: 'python2' | 'python3'; current: boolean; files: number; slots: number }>
+  profiles: Array<{ id: string; domain: 'python2' | 'python3'; current: boolean; files: number; slots: number; hasStorage: boolean }>
   candidates: string[]
   files: Array<{ name: string; size: number; mtimeMs: number; sha256: string | null; format: { protocol: number | null; renpyVersion: string | null; compatibility: 'incompatible' | 'unknown' } | null }>
 }

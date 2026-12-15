@@ -13,6 +13,8 @@ export interface MigrationSelection {
   profile: string
   /** Exact names and hashes from an explicitly approved inventory, not inferred ownership. */
   files: Array<{ name: string; sha256: string }>
+  /** Activate a profile that already contains saves without replacing any of them. */
+  keepExisting?: boolean
 }
 
 interface MigrationInput {
@@ -112,12 +114,15 @@ export async function migrateLegacyProfile(input: MigrationInput): Promise<Migra
   const parent = join(accountRoot, 'save-profiles')
   const final = join(parent, profile.id)
   const stage = join(parent, '.migration-' + profile.id)
+  const destination = selection.keepExisting ? join(final, 'legacy-migration') : final
+  if (selection.keepExisting && selected.length) throw new HttpError(400, 'Existing profile activation does not replace files')
   const journal = 'migration.json'
   const source = join(accountRoot, 'saves'), history = join(accountRoot, 'save-history')
   for (const path of [dirname(accountRoot), accountRoot, source, history, parent]) await directory(path)
-  if (await directory(final)) {
+  if (selection.keepExisting && !await directory(final)) throw new HttpError(409, 'There is no existing profile to activate')
+  if (await directory(destination)) {
     // A published profile is never replaced, even on a retry after a lost response.
-    const manifestPath = join(final, journal)
+    const manifestPath = join(destination, journal)
     if (!(await info(manifestPath))?.isFile()) throw new HttpError(409, 'The save profile already has data')
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as MigrationManifest
     if (manifest.format !== 1 || manifest.profile !== profile.id || manifest.sourceDir !== sourceDir || JSON.stringify(manifest.selected) !== JSON.stringify(selected)) throw new HttpError(409, 'The save profile has a different migration')
@@ -149,9 +154,9 @@ export async function migrateLegacyProfile(input: MigrationInput): Promise<Migra
     const databaseBackup = copyDatabase(db.raw, join(input.backupDir, 'library'), 'library-before-save-profile')
     const manifest: MigrationManifest = { format: 1, profile: profile.id, sourceDir, selected, archived, databaseBackup }
     await writeFileAtomic(join(stage, journal), JSON.stringify(manifest, null, 2))
-    if (await info(final)) throw new HttpError(409, 'The save profile already has data')
+    if (await info(destination)) throw new HttpError(409, 'The save profile already has data')
     revalidate()
-    renameSync(stage, final)
+    renameSync(stage, destination)
     return manifest
   } catch (error) {
     await rm(stage, { recursive: true, force: true }).catch(() => {})

@@ -7,7 +7,7 @@ import { HttpError } from '../util/paths.js'
 /** A separate install must never silently fall back to the legacy shared save folder. */
 export function usesSaveProfile(cfg: Config, game: GameRow, db: Db, user: number): boolean {
   if (!isRenpy(game) || !game.engine || !/^[78]\./.test(game.engine)) return false
-  if (game.separate_installation || cfg.saveIsolationPreview) return true
+  if (game.separate_installation || game.isolated_saves || cfg.saveIsolationPreview) return true
   const account = db.raw.prepare('SELECT created_at FROM users WHERE id = ? AND disabled = 0').get(user) as { created_at: string } | undefined
   return !!account && !!game.installation_id && db.getSetting(activationKey(user, account.created_at, game.installation_id), false)
 }
@@ -44,13 +44,13 @@ export interface SaveProfile {
  * Unknown engines have no profile. The logical save directory is not part of this identity.
  * Registry records survive removal of a game or account, for deliberate recovery later.
  */
-export function resolveSaveProfile(db: Db, user: number, gameId: string): SaveProfile {
+export function resolveSaveProfile(db: Db, user: number, gameId: string, requestedDomain?: SaveProfile['domain']): SaveProfile {
   const account = db.raw.prepare('SELECT created_at FROM users WHERE id = ? AND disabled = 0').get(user) as { created_at: string } | undefined
   if (!account) throw new HttpError(404, 'User not found')
   const game = db.getGame(gameId)
   if (!game) throw new HttpError(404, 'Game not found')
   if (!isRenpy(game)) throw new HttpError(409, 'This engine does not use Ren’Py save profiles')
-  const domain = /^7\./.test(game.engine) ? 'python2' : /^8\./.test(game.engine) ? 'python3' : null
+  const domain = requestedDomain ?? (/^7\./.test(game.engine) ? 'python2' : /^8\./.test(game.engine) ? 'python3' : null)
   if (!domain) throw new HttpError(409, 'The runtime of this game is not known')
   const installation = game.installation_id
   if (!installation || !/^[a-f0-9]{32}$/.test(installation)) throw new HttpError(409, 'The installation identity is missing')

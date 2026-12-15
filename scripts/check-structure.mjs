@@ -16,7 +16,7 @@ const SHARED = join(SERVER, 'shared')
 const MAX_LINES = 600
 const LARGER = {
   'selector/src/index.css': 2256,
-  'runtime/renplay-runtime.js': 1645, // Legacy Emscripten save dependency, loader and idempotent exit hooks.
+  'runtime/renplay-runtime.js': 1651, // Legacy Emscripten save dependency, loader and idempotent exit hooks.
   'server/src/art/store.ts': 839,
 }
 
@@ -53,7 +53,8 @@ const LARGER = {
 // Independent copies remain isolated with the preview off and are not implicit update targets.
 // Per-account migration activation and runtime switching with the preview disabled.
 // Profile-aware import and cross-store copy tests.
-const TEST_LINES = 16452
+// Default profile activation, existing profile adoption, safe loads, account copying and logical sync addresses.
+const TEST_LINES = 16487
 const TEST_ROOM = 100
 
 const problems = []

@@ -325,7 +325,7 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
     if (existing) db.updateGame(id, row)
     else {
       const title = meta.title || match?.recipe.title || id
-      db.insertGame({ id, title, ...row, ...(p.separate ? { separate_installation: 1 } : {}) })
+      db.insertGame({ id, title, ...row, isolated_saves: 1, ...(p.separate ? { separate_installation: 1 } : {}) })
       if (p.separate) db.setSetting('omniplay:metadata:' + id, { title: `${title} (Copy ${id})`.slice(0, 200) })
     }
 
@@ -407,7 +407,7 @@ async function installHtml(
     ? match?.recipe.title ?? o.archiveName.replace(/\.[^.]+$/, '') : engine.title ?? title
   const saveDir = engine.family === 'artemis' ? artemisSaveDir(engine) : match?.recipe.saveDir ?? storyId(legacyTitle)
   const existing = existingGame(db, p.game, match?.recipe.id, saveDir)
-  if (existing?.separate_installation) throw new HttpError(409, 'Cannot replace an independent Ren’Py installation with another engine family')
+  if (existing?.separate_installation || existing?.isolated_saves) throw new HttpError(409, 'Cannot replace an isolated Ren’Py installation with another engine family')
   if (existing && (engine.family === 'artemis' || existing.family === 'artemis') && (existing.family !== engine.family || existing.save_dir !== saveDir)) throw new HttpError(409, 'Cannot replace another engine or trial identity')
   if (p.game && !existing) throw new HttpError(404, `Game ${p.game} not found`)
   const id = existing?.id ?? (match && !db.getGame(match.recipe.id) ? match.recipe.id : builds.uniqueId(title))

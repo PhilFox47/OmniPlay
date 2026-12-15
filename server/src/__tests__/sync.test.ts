@@ -9,10 +9,11 @@ import yazl from 'yazl'
 import { createApp, type App } from '../app.js'
 import { loadConfig } from '../config.js'
 import { Db } from '../db.js'
+import { SaveStore } from '../saves/store.js'
 import { secretboxDecrypt, secretboxEncrypt } from '../saves/hydrogen.js'
 import { SAVES_ZIP } from '../saves/savefile.js'
 import { readZipEntries } from '../util/zip.js'
-import { hashGame, keyAndHash, newSyncCode, normalizeSyncCode } from '../saves/sync.js'
+import { hashGame, keyAndHash, newSyncCode, normalizeSyncCode, uploadSync, downloadSync } from '../saves/sync.js'
 
 // Made by Ren'Py 8.5.3's own renpy.encryption.secretbox_encrypt and renpy.store._sync in the web
 // engine, with the key bytes 0 to 31 and the messages (i * 7 + 3) % 256.
@@ -169,6 +170,20 @@ describe('Sync codes', () => {
     expect((await app.saves.read('Story-1', 'persistent')).toString()).toBe('web persistent')
     expect((await app.saves.read('Story-1', 'sync/persistent')).toString()).toBe('desktop persistent')
     expect((await app.saves.history('Story-1')).filter((v) => v.reason === 'conflict').map((v) => v.name).sort()).toEqual(['1-1-LT1.save', 'quick-1-LT1.save'])
+  })
+
+  it('uses the original logical sync address even when the physical folder is data', async () => {
+    const source = new SaveStore(join(root, 'sync-source'), join(root, 'sync-source-history'), 2)
+    const target = new SaveStore(join(root, 'sync-target'), join(root, 'sync-target-history'), 2)
+    const time = Date.now()
+    const bytes = await zipOf({ log: [Buffer.from([0x80, 2, 0x4e, 0x2e]), time] })
+    await source.write('data', '1-1-LT1.save', bytes)
+    const address = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+    const { code } = await uploadSync(address, source, 'Story-1', undefined, 'data')
+    expect(kept.has('/api/sync/v1/' + keyAndHash(code, 'Story-1').hash)).toBe(true)
+    await downloadSync(address, target, 'Story-1', code, 'data', 'python2')
+    expect(await target.read('data', '1-1-LT1.save')).toEqual(bytes)
+    expect(await target.list('Story-1')).toEqual([])
   })
 
   it('says plainly when a code is wrong, gone or for another game', async () => {

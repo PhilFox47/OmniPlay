@@ -169,13 +169,17 @@ export class SaveBackups {
         }
       }
       for (const u of users) {
+        for (const f of await walkFiles(join(this.saveStores.folder(u.id), 'save-history'))) {
+          zip.addFile(f.full, `legacy-history/${u.id}/${f.rel}`, { mtime: new Date(f.mtimeMs) })
+          count++
+        }
         for (const f of await walkFiles(join(this.saveStores.folder(u.id), 'save-profiles'))) {
           if (f.rel.startsWith('.migration-')) continue
           zip.addFile(f.full, `save-profiles/${u.id}/${f.rel}`, { mtime: new Date(f.mtimeMs) })
           count++
         }
       }
-      zip.addBuffer(Buffer.from(`Renplay save backup, ${new Date().toISOString()}.\n${count} files: each person's saves under <id>-<username>/<save folder>/.\nTo restore a game's saves, import its folder from the game's page, under Saves.\n`), 'README.txt')
+      zip.addBuffer(Buffer.from(`Renplay save backup, ${new Date().toISOString()}.\n${count} files: each person's saves under <id>-<username>/<save folder>/.\nProfile data and history are under save-profiles/<user id>/<profile id>/. Legacy history is under legacy-history/<user id>/. The companion library database preserves profile identities and notes. Stop the server before restoring a full data directory. Use the Saves tab to import a single game's desktop save folder.\n`), 'README.txt')
       zip.end()
       await done
       await rename(temp, join(dir, name))

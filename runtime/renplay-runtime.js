@@ -1269,28 +1269,31 @@
       })
   }
 
-  /** Loads a save slot as soon as Ren'Py starts its next interaction. */
+  /** Check the slot before scheduling a load, and catch only ordinary save-data errors. */
   function loadSlot(slot) {
-    // The bridge exec()s in the store, where `renpy` is renpy.exports (do not
-    // `import renpy`, that is the internal package). Locals are separate, so the
-    // callback captures what it needs through default arguments. Anything but
-    // renpy.load's own control flow exception must stay inside: an error in an
-    // interact callback would crash the game.
     var py =
-      'def _renplay_load(renpy=renpy, slot=' + pyStr(slot) + ', st={"done": False}):\n' +
+      'import pickle, zipfile\n' +
+      'def _renplay_load(renpy=renpy, slot=' + pyStr(slot) + ', st={"done": False}, errors=(ValueError, TypeError, AttributeError, ImportError, KeyError, IndexError, IOError, EOFError, pickle.UnpicklingError, zipfile.BadZipfile)):\n' +
       '    if st["done"]:\n' +
       '        return\n' +
       '    st["done"] = True\n' +
       '    try:\n' +
-      '        ok = renpy.can_load(slot)\n' +
-      '    except Exception:\n' +
-      '        ok = False\n' +
-      '    if ok:\n' +
-      '        renpy.load(slot)\n' +
-      'config.interact_callbacks.append(_renplay_load)\n' +
-      'renpy.restart_interaction()\n' +
-      'result = True\n'
-    return exec(py, 30000)
+      '        if renpy.can_load(slot):\n' +
+      '            renpy.load(slot)\n' +
+      '        else:\n' +
+      '            renpy.notify("This save cannot be loaded.")\n' +
+      '    except errors:\n' +
+      '        renpy.notify("This save could not be loaded. Open the main menu or choose another save.")\n' +
+      'try:\n' +
+      '    result = bool(renpy.can_load(' + pyStr(slot) + '))\n' +
+      'except Exception:\n' +
+      '    result = False\n' +
+      'if result:\n' +
+      '    config.interact_callbacks.append(_renplay_load)\n' +
+      '    renpy.restart_interaction()\n' +
+      'else:\n' +
+      '    renpy.notify("This save cannot be loaded.")\n'
+    return exec(py, 30000).then(function (ok) { return ok === true })
   }
 
   // Python run in the game unless it is at its main menu, where there is nothing to save. Its result is true once it ran.
@@ -1342,7 +1345,7 @@
             if (saved === null) return false
             kept = saved
             return flush(10000).then(function () {
-              return loadSlot(saved && held ? HOLD : d.slot).then(function () { return true })
+              return loadSlot(saved && held ? HOLD : d.slot)
             })
           })
           .catch(function () { return false })
@@ -1462,8 +1465,11 @@
         )
         break
       case 'renplay:load':
-        loadSlot(d.slot).catch(function (er) {
+        loadSlot(d.slot).then(function (ok) {
+          if (!ok) post('load-failed')
+        }).catch(function (er) {
           console.warn('[renplay] load failed', er)
+          post('load-failed')
         })
         break
       case 'renplay:mute':

@@ -201,9 +201,12 @@ export default function Player() {
           void qc.invalidateQueries({ queryKey: ['saves', gameId] })
           break
         case 'renplay:loaded':
-          if (!d.ok) toast('Where you are could not be saved, so nothing was loaded.', 'error')
-          else if (d.saved) toast('Loaded. Where you were is saved too.', 'success')
+          if (!d.ok) toast('The save could not be loaded or your current progress could not be saved.', 'error')
+          else if (d.saved) toast('Current progress saved. Loading requested.', 'success')
           void qc.invalidateQueries({ queryKey: ['saves', gameId] })
+          break
+        case 'renplay:load-failed':
+          toast('This save cannot be loaded. Choose another save or use the main menu.', 'error')
           break
         case 'renplay:save-conflict':
           toast(d.deleted ? 'Another device saved this save after you deleted it here, so it is back.' : 'This save was also changed on another device. Both copies are kept.', 'info')

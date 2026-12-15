@@ -42,6 +42,10 @@ it('isolates installations, accounts and runtime generations and preserves histo
     await restored.store.restoreVersion(restored.dir, history[0]!.id)
     expect((await restored.store.read(restored.dir, name)).toString()).toBe('first')
     expect((await stores().of(1).read('Shared', name)).toString()).toBe('legacy')
+    const reopened = stores()
+    await reopened.copy(1, 2, [], ['a'])
+    expect((await reopened.profile(2, 'a').store.read('data', name)).toString()).toBe('first')
+    expect(await reopened.listProfiles(2, 'a')).toEqual(expect.arrayContaining([expect.objectContaining({ domain: 'python3', files: 1 })]))
     expect(await stores().of(1).listDirs()).toEqual(['Shared'])
     expect(db.raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: 19 })
   } finally { db.close(); rmSync(root, { recursive: true, force: true }) }

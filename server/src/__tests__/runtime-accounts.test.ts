@@ -111,3 +111,11 @@ describe('runtime account isolation', () => {
     expect(await runtime.entries()).toMatchObject([{ key: '1:Game/persistent', userId: 1, synced: 0 }])
   })
 })
+
+it('does not acknowledge a refused Ren’Py load as successful', async () => {
+  const page = renpyRuntime({ userId: 1, indexedDB: sharedMirror(), fetch: onlineFetch() })
+  page.window.renpy_exec = vi.fn(async () => false)
+  expect(await page.runtime.loadSlot('missing')).toBe(false)
+  page.message({ type: 'renplay:load', slot: 'missing' })
+  await vi.waitFor(() => expect(page.post.mock.calls.some(([m]) => m.type === 'renplay:load-failed')).toBe(true))
+})

@@ -60,6 +60,8 @@ export interface GameRow {
   installation_id?: string
   /** Independent copy, with its own save profiles even outside the preview. */
   separate_installation?: number
+  /** New Ren'Py installs always use independent runtime profiles. */
+  isolated_saves?: number
   source: string
   build_options: string
   created_at: string

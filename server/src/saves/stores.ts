@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
-import { readdir, readFile } from 'node:fs/promises'
+import { readdir, readFile, lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Config } from '../config.js'
 import type { Db } from '../db.js'
-import { sha1 } from '../util/fsx.js'
+import { sha1, writeFileAtomic } from '../util/fsx.js'
 import { HttpError } from '../util/paths.js'
 import { folderKey } from './folders.js'
 import { activateSaveProfiles, profileActivationRecorded, profilesFor, resolveSaveProfile, type SaveProfile } from './profiles.js'
@@ -78,7 +78,8 @@ export class SaveStores {
     return Promise.all(profilesFor(this.db, user, this.db.getGame(game)!).map(async profile => {
       const { store, dir } = this.profileStore(profile)
       const files = await store.list(dir)
-      return { id: profile.id, domain: profile.domain, current: profile.id === current.profile.id, files: files.length, slots: files.filter(f => isSlot(f.name)).length }
+      const hasStorage = (await lstat(join(this.folder(user), 'save-profiles', profile.id)).catch(() => null))?.isDirectory() ?? false
+      return { id: profile.id, domain: profile.domain, current: profile.id === current.profile.id, files: files.length, slots: files.filter(f => isSlot(f.name)).length, hasStorage }
     }))
   }
 
@@ -142,7 +143,7 @@ export class SaveStores {
         },
       })
       if (activate && !profileActivationRecorded(this.db, target.profile)) {
-        const archive = join(this.folder(user), 'save-profiles', target.profile.id, 'legacy', 'metadata.json')
+        const archive = join(this.folder(user), 'save-profiles', target.profile.id, ...(selection.keepExisting ? ['legacy-migration'] : []), 'legacy', 'metadata.json')
         const { notes } = JSON.parse(await readFile(archive, 'utf8')) as { notes: Array<SaveNote & { file: string; hash: string }> }
         const selected = new Set(result.selected.map(file => file.name))
         const copies = []
@@ -167,7 +168,7 @@ export class SaveStores {
    * Copies one person's saves to another, of the folders given or all of them. A copy lands as
    * copied, and what it replaces stays in History for at least 30 days.
    */
-  async copy(from: number, to: number, dirs?: string[]): Promise<number> {
+  async copy(from: number, to: number, dirs?: string[], gameIds?: string[]): Promise<number> {
     if (from === to) throw new HttpError(400, 'Choose two different users')
     const source = this.of(from), target = this.of(to)
     let copied = 0
@@ -176,6 +177,26 @@ export class SaveStores {
       if (dir === 'tokens' && file.name === 'security_keys.txt') await target.mergeSecurityKeys(data.toString('utf-8'))
       else await target.write(dir, file.name, data, { reason: 'user-copy', mtimeMs: file.mtimeMs })
       copied++
+    }
+    for (const game of this.db.allGames()) {
+      if (gameIds ? !gameIds.includes(game.id) : dirs !== undefined) continue
+      for (const profile of profilesFor(this.db, from, game)) {
+        const source = this.profileStore(profile)
+        const files = await source.store.list(source.dir), shared = await source.store.list('persistent')
+        if (!files.length && !shared.length) continue
+        const dest = this.profileStore(resolveSaveProfile(this.db, to, game.id, profile.domain))
+        for (const file of files) {
+          const bytes = await source.store.read(source.dir, file.name)
+          await dest.store.write(dest.dir, file.name, bytes, { reason: 'user-copy', mtimeMs: file.mtimeMs })
+          const note = this.note(from, source.noteDir, file.name)
+          if (isSlot(file.name) && (note.title || note.note || note.pinned_at)) this.setNote(to, dest.noteDir, file.name, note, sha1(bytes))
+          copied++
+        }
+        for (const file of shared) {
+          await dest.store.write('persistent', file.name, await source.store.read('persistent', file.name), { reason: 'user-copy', mtimeMs: file.mtimeMs })
+          copied++
+        }
+      }
     }
     return copied
   }
@@ -327,7 +348,7 @@ export class SaveStores {
 
   /** Gives one person's notes to another, where the other has none for the same file. */
   mergeNotes(from: number, to: number): void {
-    this.db.raw.prepare('INSERT OR IGNORE INTO save_meta (user_id, save_dir, file, title, note, pinned_at, hash) SELECT ?, save_dir, file, title, note, pinned_at, hash FROM save_meta WHERE user_id = ?').run(to, from)
+    this.db.raw.prepare("INSERT OR IGNORE INTO save_meta (user_id, save_dir, file, title, note, pinned_at, hash) SELECT ?, save_dir, file, title, note, pinned_at, hash FROM save_meta WHERE user_id = ? AND save_dir NOT LIKE '/profile/%'").run(to, from)
   }
 
   /** Drain all known profile stores as well as the legacy store before moving the account root. */
@@ -339,6 +360,14 @@ export class SaveStores {
   resumeWrites(user: number): void {
     this.of(user).resumeWrites()
     for (const p of this.db.raw.prepare('SELECT id FROM save_profiles WHERE user_id = ?').all(user) as Array<{ id: string }>) this.profiles.get(p.id)?.resumeWrites()
+  }
+
+  /** Keep registry and note metadata next to the files when an account is archived. */
+  async archiveMetadata(user: number): Promise<void> {
+    const profiles = this.db.raw.prepare('SELECT * FROM save_profiles WHERE user_id = ? AND user_created_at = ?').all(user, this.identity(user))
+    const notes = this.db.raw.prepare('SELECT * FROM save_meta WHERE user_id = ?').all(user)
+    const parked = this.db.raw.prepare('SELECT * FROM save_meta_parked WHERE user_id = ?').all(user)
+    await writeFileAtomic(join(this.folder(user), 'save-recovery.json'), JSON.stringify({ format: 1, profiles, notes, parked }, null, 2))
   }
 
   /** Forgets a removed person's notes. Their folder is moved aside by the caller. */

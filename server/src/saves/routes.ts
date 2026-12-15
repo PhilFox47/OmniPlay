@@ -89,7 +89,7 @@ function gameSaves(s: Services): Router {
     const g = game(req), active = profileGame(g)
     if (!legacyVisible(g)) throw new HttpError(404, 'Save folder not found')
     if (req.body?.profile !== active.profile.id || !Array.isArray(req.body?.files) || req.body.files.some((f: unknown) => !f || typeof f !== 'object' || typeof (f as { name?: unknown }).name !== 'string' || typeof (f as { sha256?: unknown }).sha256 !== 'string')) throw new HttpError(400, 'Choose a profile and files to migrate')
-    const result = await saveStores.migrateLegacy(me(), g.id, { profile: active.profile.id, files: req.body.files }, true)
+    const result = await saveStores.migrateLegacy(me(), g.id, { profile: active.profile.id, files: req.body.files, keepExisting: req.body.keepExisting === true }, true)
     res.json({ profile: result.profile, imported: result.selected.length, archived: result.archived.length })
   })
 
@@ -374,6 +374,12 @@ function gameSaves(s: Services): Router {
     const dir = requireSaveDir(g)
     res.attachment(`${g.id}-saves-${new Date().toISOString().slice(0, 10)}.zip`)
     res.type('application/zip')
+    if (req.query['legacy'] === '1') {
+      profileGame(g)
+      if (!legacyVisible(g)) throw new HttpError(404, 'Save folder not found')
+      await s.saves.exportZip([dir], res, { tokensStore: req.query['tokens'] === '1' ? s.saves : undefined })
+      return
+    }
     const active = typeof req.query['profile'] === 'string' ? saveStores.profileById(me(), g.id, req.query['profile']) : scope(g)
     if (active.profile) await active.store.exportZip([active.dir], res, { names: { [active.dir]: dir }, tokensStore: req.query['tokens'] === '1' ? s.saves : undefined })
     else await s.saves.exportZip([dir], res, { includeTokens: req.query['tokens'] === '1' })
@@ -454,15 +460,17 @@ export function createSavesRouter(s: Services): Router {
   // An admin's actions on a person's saves. The copy takes what the admin may see.
   router.post('/users/:id/saves/copy', async (req, res) => {
     const from = Number(req.params.id), to = Number(req.body?.target), game = req.body?.game
-    let dirs: string[]
+    let dirs: string[], gameIds: string[]
     if (game) {
       const g = db.getGame(game)
       if (!g?.save_dir || content.hides(g)) throw new HttpError(404, 'Game save folder not found')
-      dirs = [g.save_dir, 'tokens']
+      dirs = usesSaveProfile(s.cfg, g, db, from) ? ['tokens'] : [g.save_dir, 'tokens']
+      gameIds = [g.id]
     } else {
       dirs = [...content.visibleSaveDirs(await saveStores.of(from).listDirs()), ...SHARED_DIRS]
+      gameIds = db.allGames().filter(g => !content.hides(g)).map(g => g.id)
     }
-    res.json({ copied: await saveStores.copy(from, to, dirs) })
+    res.json({ copied: await saveStores.copy(from, to, dirs, gameIds) })
   })
   router.get('/users/:id/saves/export', async (req, res) => {
     const id = Number(req.params.id), store = saveStores.of(id)
