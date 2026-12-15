@@ -9,6 +9,7 @@ function projectFilesRuntime(config, io) {
   var record = null, baseline = null, applied = false, busy = false, active = false, blocked = false
   var retryTimer = null, failures = 0, persistence = Promise.resolve(), scanning = false
   var limits = { files: 128, fileBytes: 262144, totalBytes: 1048576 }
+  var session = newId(), viewRevision = 0, lastView = null, heartbeat = null
 
   function fail(error) {
     if (blocked) return
@@ -117,7 +118,7 @@ function projectFilesRuntime(config, io) {
   }
 
   function headers() {
-    var h = { 'x-omniplay-project-base': base }
+    var h = { 'x-omniplay-project-base': base, 'x-omniplay-project-session': session }
     if (record && record.pending) h['x-omniplay-project-checkpoint'] = record.pending.id
     return h
   }
@@ -232,8 +233,81 @@ function projectFilesRuntime(config, io) {
       // collided with a base resource using a different spelling.
       scanFiles()
       applied = true
+      heartbeat = setInterval(function () { presence(false) }, 15000)
       kick()
     } catch (e) { fail(e); throw e }
+  }
+
+  function presence(close) {
+    if (io.signedOut()) return
+    if (close && heartbeat !== null) { clearInterval(heartbeat); heartbeat = null }
+    // A lost connection can expire a lease, but cannot bypass the server CAS.
+    var opts = { method: 'POST', headers: Object.assign(headers(), { 'content-type': 'application/json' }), body: JSON.stringify({ baseBuild: base, session: session, close: close }), keepalive: close }
+    fetch(io.api + '/project/presence', opts).catch(function () {})
+  }
+
+  function liveView() {
+    if (!applied || blocked) throw Error('Personal files are not ready.')
+    var current = scanFiles()
+    var files = Array.from(new Set(Array.from(baseline.keys()).concat(Array.from(current.keys())))).sort().map(function (path) {
+      return { path: path, original: baseline.has(path) ? baseline.get(path) : null, data: current.has(path) ? current.get(path) : null }
+    })
+    var signature = JSON.stringify(files)
+    if (lastView !== signature) { viewRevision++; lastView = signature }
+    return { policy: policy, revision: viewRevision, files: files }
+  }
+
+  function changeLive(expected, action) {
+    var view = liveView()
+    if (view.revision !== expected) throw Error('The game changed its files. Refresh before editing.')
+    if (!action || !allowed(action.path)) throw Error('Invalid personal file path.')
+    var before = new Map(), current = new Map()
+    view.files.forEach(function (file) { if (file.data !== null) before.set(file.path, file.data) })
+    current = new Map(before)
+    var path = action.path
+    if (action.kind === 'write') {
+      var data = validate([{ path: path, kind: 'file', data: action.data }])[0].data
+      current.set(path, data)
+    } else if (action.kind === 'delete') {
+      if (!current.delete(path)) throw Error('The file no longer exists.')
+    } else if (action.kind === 'restore') {
+      if (baseline.has(path)) current.set(path, baseline.get(path))
+      else current.delete(path)
+    } else if (action.kind === 'rename') {
+      if (!allowed(action.to) || !current.has(path) || current.has(action.to)) throw Error('The new name is not allowed or already exists.')
+      current.set(action.to, current.get(path))
+      current.delete(path)
+    } else throw Error('Invalid personal file action.')
+    validate(Array.from(current, function (pair) { return { path: pair[0], kind: 'file', data: pair[1] } }))
+    var changes = []
+    baseline.forEach(function (_data, name) { if (!current.has(name)) changes.push({ path: name, kind: 'deleted' }) })
+    current.forEach(function (data, name) { if (baseline.get(name) !== data) changes.push({ path: name, kind: 'file', data: data }) })
+    validate(changes)
+    function apply(from, to) {
+      from.forEach(function (_data, name) { if (!to.has(name) && statFile(name)) FS.unlink('/' + name) })
+      to.forEach(function (data, name) {
+        if (from.get(name) === data) return
+        if (name.indexOf('characters/') === 0 && !directory('/characters')) FS.mkdir('/characters')
+        FS.writeFile('/' + name, io.decode(data))
+      })
+    }
+    try { apply(before, current) } catch (e) {
+      try { apply(scanFiles(), before) } catch (rollback) { fail(rollback) }
+      throw e
+    }
+    // Capture immediately, not at the next periodic scan. The result is only
+    // reported after the local queue is durable, not as a completed server sync.
+    capture()
+    io.scheduleScan(0)
+    return persistence.then(function () {
+      if (blocked) throw Error('Personal files need recovery.')
+      return liveView()
+    })
+  }
+
+  function manage(message) {
+    if (message.action) return Promise.resolve().then(function () { return changeLive(message.revision, message.action) })
+    return Promise.resolve().then(liveView)
   }
 
   function ensurePending() {
@@ -338,6 +412,7 @@ function projectFilesRuntime(config, io) {
   return {
     bootRequest: bootRequest, acceptBoot: acceptBoot, entry: entry, installHooks: installHooks,
     restore: restore, capture: capture, kick: kick, headers: headers, fail: fail,
+    manage: manage, close: function () { presence(true) },
     canUpload: function () { return applied && active && !busy && !blocked },
     pending: function () { return blocked || busy || !!(record && record.pending) },
     applied: function () { return applied }

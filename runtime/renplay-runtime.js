@@ -1363,6 +1363,12 @@
       case 'renplay:resume-sync':
         if (d.userId === cfg.userId) { signedOut = false; pump() }
         break
+      case 'renplay:project-files':
+        if (project && e.source === window.parent && d.userId === cfg.userId && typeof d.id === 'string') {
+          project.manage(d).then(function (view) { post('project-files', { id: d.id, view: view }) },
+            function (err) { post('project-files', { id: d.id, error: String(err.message || err) }) })
+        }
+        break
       case 'renplay:flush':
         flush(d.timeout).then(function (ok) { post('flushed', { ok: ok, id: d.id }) })
         break
@@ -1638,7 +1644,7 @@
       if (cfg.projectFiles === 'needs-profile') post('project-warning')
       if (errors) errors.ready()
       if (origPresplashEnd) origPresplashEnd()
-      post('ready')
+      post('ready', { projectFiles: !!project })
       padsReady()
       setTimeout(verifySaveDir, 500)
       if (!cfg.legacy) setTimeout(uploadCaches, 10000)
@@ -1679,6 +1685,7 @@
   })
   window.addEventListener('pagehide', function () {
     scan()
+    if (project) project.close()
   })
 
   window.__renplayRuntime = {

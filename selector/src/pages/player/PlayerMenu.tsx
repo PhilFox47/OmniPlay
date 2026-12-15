@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Check, CloudOff, Expand, Play, Save, Settings2, Smartphone, Volume2, VolumeX } from 'lucide-react'
+import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Check, CloudOff, Expand, FolderOpen, Play, Save, Settings2, Smartphone, Volume2, VolumeX } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import type { Game } from '@shared/api'
@@ -11,7 +11,7 @@ import { cx } from '../../lantern/ui'
 import { popupClick } from '../../lib/links'
 
 /** The list, Saves or Options. */
-export type MenuView = 'top' | 'saves' | 'options'
+export type MenuView = 'top' | 'saves' | 'options' | 'project-files'
 
 /** A row with a switch: the whole row is the button, so the target is as tall as the row. */
 export function SwitchRow({ icon, label, checked, onChange }: { icon?: ReactNode; label: string; checked: boolean; onChange: (on: boolean) => void }) {
@@ -96,6 +96,7 @@ export function PlayerMenu({
   onExit,
   saves,
   options,
+  projectFiles,
 }: {
   game: Game
   view: MenuView
@@ -135,6 +136,7 @@ export function PlayerMenu({
   onExit: () => void
   saves: ReactNode
   options: ReactNode
+  projectFiles?: ReactNode
 }) {
   const ref = sheetRef
   // Escape goes back to the list first and closes from the list. Not inert: the menu is part of the player's page.
@@ -174,7 +176,7 @@ export function PlayerMenu({
                   </span>
                 )}
               </button>
-              {view === 'saves' ? saves : options}
+              {view === 'saves' ? saves : view === 'project-files' ? projectFiles : options}
             </>
           ) : (
             <>
@@ -251,6 +253,9 @@ export function PlayerMenu({
                   </span>
                 </button>
               )}
+              {projectFiles && <button type="button" className="pm-row" onClick={() => onView('project-files')}>
+                <FolderOpen /> Game files <span className="pm-end"><ChevronRight /></span>
+              </button>}
               <button type="button" className="pm-row" onClick={() => onView('options')}>
                 <Settings2 />
                 Options

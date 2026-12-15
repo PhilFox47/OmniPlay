@@ -32,6 +32,7 @@ import { useHtmlSaves, useSaving } from './player/useSaving'
 import { usePlayTime } from './player/usePlayTime'
 import { useElementSize, useSafeInsets, useWakeLock } from './player/useScreen'
 import OptionsView, { type GameOptionsState } from './player/OptionsView'
+import { LiveProjectFiles, useLiveProjectFiles } from './player/LiveProjectFiles'
 import { PlayerMenu, type MenuView } from './player/PlayerMenu'
 import PlayerPill from './player/PlayerPill'
 import SavesView from './player/SavesView'
@@ -60,12 +61,10 @@ export default function Player() {
   const qc = useQueryClient()
   const { data: game, isLoading } = useGame(gameId)
   const online = useOnline()
-
   useEffect(() => {
     document.title = game ? `${game.title} · Renplay` : 'Renplay'
     return () => { document.title = 'Renplay' }
   }, [game?.title])
-
   const shellRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<HTMLIFrameElement>(null)
@@ -112,12 +111,10 @@ export default function Player() {
   const keys = useKeyLabels()
   const padConnected = useGamepadConnected()
   const saves = useSaves(gameId)
-
   const setPrefs = (p: DisplayPrefs) => {
     setPrefsState(p)
     savePrefs(p)
   }
-
   const send = useCallback(
     (msg: Record<string, unknown>) => {
       // An opaque origin cannot be named; the message goes to that frame only.
@@ -125,6 +122,7 @@ export default function Player() {
     },
     [sandboxed],
   )
+  const liveFiles = useLiveProjectFiles(send, userId, attempt)
   const [muted, toggleMute] = useMute(send)
   const saving = useSaving(send, ready, toast)
   const htmlSaves = useHtmlSaves(sandboxed, userId, gameId, attempt, send, () => setSignedOut(true), setFailed)
@@ -145,7 +143,6 @@ export default function Player() {
     window.addEventListener('renplay:signed-out', signedOut)
     return () => window.removeEventListener('renplay:signed-out', signedOut)
   }, [])
-
   // Messages from the in-game runtime.
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -163,6 +160,7 @@ export default function Player() {
           break
         case 'renplay:ready':
           setReady(true)
+          liveFiles.setAvailable(d.projectFiles === true)
           void api(`/api/games/${gameId}/played`, { method: 'POST', headers: userHeader(userId) }).then(() => qc.invalidateQueries({ queryKey: ['games'] })).catch(() => {})
           if (resume && !resumed.current) {
             resumed.current = true
@@ -181,6 +179,9 @@ export default function Player() {
           if (account?.demo && d.lastSync && d.lastSync !== lastEmbedSync.current) window.dispatchEvent(new Event('renplay:saves-changed'))
           lastEmbedSync.current = d.lastSync
           setSync({ pending: d.pending, online: d.online, lastSync: d.lastSync })
+          break
+        case 'renplay:project-files':
+          if (!sandboxed && d.userId === userId) liveFiles.receive(d)
           break
         case 'renplay:project-warning':
           toast('Activate isolated saves in Save profiles to keep this game’s personal files across sessions.', 'info')
@@ -251,11 +252,9 @@ export default function Player() {
     return () => window.removeEventListener('message', onMessage)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameId, resume, sandboxed, game?.saveDir, game?.family, muted])
-
   useEffect(() => {
     if (game?.screen && !screenSize) setScreenSize(game.screen)
   }, [game, screenSize])
-
   useEffect(() => {
     if (ready) return
     const t = window.setTimeout(() => setSlow(true), 90_000)
@@ -565,6 +564,7 @@ export default function Player() {
               onManage={() => void exit('saves')}
             />
           }
+          projectFiles={ready && liveFiles.available ? <LiveProjectFiles request={liveFiles.request} /> : null}
           options={
             <OptionsView
               renpy={!sandboxed}
