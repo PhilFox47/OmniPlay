@@ -37,6 +37,7 @@ export default function ProjectFileExplorer({ view, onEdit, onRefresh, disabled 
   live?: boolean
 }) {
   const [selected, setSelected] = useState('')
+  const [showDeleted, setShowDeleted] = useState(false)
   const [target, setTarget] = useState('')
   const [draft, setDraft] = useState<string | null>(null)
   const [rename, setRename] = useState<string | null>(null)
@@ -72,22 +73,24 @@ export default function ProjectFileExplorer({ view, onEdit, onRefresh, disabled 
     if (view.files.some(f => f.path === path && f.data !== null)) setConfirm(action)
     else await act(action)
   }
+  const visible = view.files.filter(f => showDeleted || f.data !== null)
   const groups = [
-    { title: 'characters/', files: view.files.filter(f => f.path.startsWith('characters/')) },
-    { title: 'game/', files: view.files.filter(f => f.path.startsWith('game/')) },
-    { title: 'Game root', files: view.files.filter(f => !f.path.includes('/')) },
+    { title: 'characters/', files: visible.filter(f => f.path.startsWith('characters/')) },
+    { title: 'game/', files: visible.filter(f => f.path.startsWith('game/')) },
+    { title: 'Game root', files: visible.filter(f => !f.path.includes('/')) },
   ]
   return <div className="stack" style={{ gap: 12 }}>
     <div className="row wrap">
       <b className="grow">Personal game files</b>
       <Pill size="sm" variant="q" icon={<RefreshCw />} disabled={busy} onClick={() => void refresh()}>Refresh</Pill>
     </div>
-    {!view.files.length && <p className="small muted">No personal story files yet.</p>}
+    {view.files.some(f => f.data === null) && <label className="row small muted"><input type="checkbox" checked={showDeleted} onChange={e => setShowDeleted(e.target.checked)} /> Show deleted originals</label>}
+    {!visible.length && <p className="small muted">No personal story files here.</p>}
     {groups.filter(g => g.files.length).map(g => <div key={g.title} className="stack" style={{ gap: 4 }}>
       <div className="row small muted"><FolderOpen className="size-4" /> {g.title}</div>
       {g.files.map(f => <div className="row wrap" key={f.path} style={{ gap: 4, paddingLeft: 12 }}>
         <Pill size="sm" variant={f.path === selected ? 's' : 'q'} icon={<FileIcon />} onClick={() => select(f.path)} aria-pressed={f.path === selected} style={{ maxWidth: '100%', overflowWrap: 'anywhere', whiteSpace: 'normal', textAlign: 'left' }}>{f.path.split('/').pop()}</Pill>
-        <span className="xs muted">{f.data === null ? 'Deleted' : f.original === null ? 'Created' : f.original !== f.data ? 'Changed' : 'Original'}</span>
+        <span className="xs muted">{f.data === null ? 'Deleted' : (f.original === null ? 'Created' : f.original !== f.data ? 'Changed' : 'Original') + ' · ' + bytes(decode(f.data).length)}</span>
       </div>)}
     </div>)}
     {file && <div className="notice stack" style={{ gap: 10 }}>

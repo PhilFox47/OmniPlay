@@ -37,7 +37,7 @@ export function useLiveProjectFiles(send: (message: Record<string, unknown>) => 
   return { available, setAvailable, request, receive }
 }
 
-export function LiveProjectFiles({ request }: { request: Request }) {
+export function LiveProjectFiles({ request, sync }: { request: Request; sync: { pending: number; online: boolean; lastSync: number } }) {
   const [view, setView] = useState<PersonalFilesView | null>(null)
   const [error, setError] = useState('')
   const refresh = useCallback(async () => {
@@ -47,6 +47,7 @@ export function LiveProjectFiles({ request }: { request: Request }) {
   useEffect(() => { void refresh() }, [refresh])
   return <div className="stack px-3 pb-3" style={{ gap: 12 }}>
     <p className="small muted">Files in the running game. Changes take effect immediately and sync with your saves.</p>
+    <p className="xs muted" role="status">{!sync.online ? 'Offline or sync blocked. Local changes are kept on this device.' : sync.pending ? 'Sync pending' : sync.lastSync ? 'Synced' : 'No pending sync'}</p>
     {error && <p role="alert" className="small">{error}</p>}
     {view ? <ProjectFileExplorer view={view} onRefresh={refresh} onEdit={async action => { setView(await request(view.revision, action)) }} live /> :
       <Pill variant="q" onClick={() => void refresh()}>Refresh files</Pill>}

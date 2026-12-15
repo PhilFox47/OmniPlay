@@ -564,7 +564,7 @@ export default function Player() {
               onManage={() => void exit('saves')}
             />
           }
-          projectFiles={ready && liveFiles.available ? <LiveProjectFiles request={liveFiles.request} /> : null}
+          projectFiles={ready && liveFiles.available ? <LiveProjectFiles request={liveFiles.request} sync={sync} /> : null}
           options={
             <OptionsView
               renpy={!sandboxed}

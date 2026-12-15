@@ -58,6 +58,7 @@ export default function PersonalGameFiles({ gameId, userId, query, onProfiles }:
   if (data.needsProfile) return <div className="notice stack"><p>Activate isolated saves for this game to use personal files.</p><Pill onClick={onProfiles}>Save profiles</Pill></div>
   return <div className="stack" style={{ gap: 16 }}>
     <p className="small muted">Close the game on all devices before editing here. These are your own files, not the shared installation or mods.</p>
+    {!data.active && !data.pending && !data.previousBase && !query.isError && <p className="xs muted" role="status">Server revision {data.revision}. No unfinished server checkpoint.</p>}
     {data.active && <p role="status" className="notice">The game is open. Use Game files inside the player to make live changes.</p>}
     {data.pending && <p role="alert" className="notice">An unfinished checkpoint needs attention. Reopen the game on the device that made it to finish syncing. Do not reset the project or its saves.</p>}
     {data.previousBase && <p role="alert" className="notice">The installed build has changed. Export a recovery copy before resetting personal files to the new base. Regular saves will not be changed.</p>}
