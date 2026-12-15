@@ -19,10 +19,15 @@ async function api(path, method='GET', body, raw=false) {
   return data ? JSON.parse(data) : null
 }
 async function fixture(major, switchable = false) {
-  const title = switchable ? 'OmniPlay Runtime Switch' : 'OmniPlay Legacy '+major
+  const title = switchable ? 'Doki Doki Literature Club (OmniPlay Runtime Switch)' : 'OmniPlay Legacy '+major
   const zip = new ZipFile()
   const add=(path,body)=>zip.addBuffer(Buffer.from(body),'Fixture/'+path)
   add('characters/sample.chr','original character resource')
+  if(switchable) {
+    add('CAN YOU HEAR ME.txt','original root')
+    add('game/firstrun','first run')
+    add('game/project_early.rpy','python early:\n    import os\n    project_early = [os.path.exists(os.path.join(renpy.config.basedir, p)) for p in ("characters/sample.chr", "game/firstrun", "CAN YOU HEAR ME.txt", "have a nice weekend!")]\n')
+  }
   // The desktop lock probe is specific to the Python 2 compatibility layer.
   // The cross-generation fixture must be portable without that legacy patch.
   if (!switchable) {
@@ -84,6 +89,19 @@ async function open(game, switchable = false) {
   // The actual bytes must be PNGs, not just paths in the server's ZIP.
   assert.deepEqual(await execute(page, 'result = [renpy.file(name).read(8).encode("hex") for name in ("_theme_threeD/th_box.png", "_theme_threeD/thslider_full.png", "_roundrect/rrscrollbar_thumb.png", "_theme_austen/au_box.png")]'), Array(4).fill('89504e470d0a1a0a'))
   return page
+}
+async function verifyProject(page, expected) {
+  assert.deepEqual(await execute(page,'result = project_early'),expected)
+  assert.equal(await page.evaluate(()=>window.__renplayRuntime.project.applied()),true)
+}
+async function changeProject(page, marker) {
+  await verifyProject(page,[true,true,true,false])
+  await execute(page,'import os\nroot = renpy.config.basedir\nos.remove(os.path.join(root,"characters/sample.chr"))\nos.remove(os.path.join(root,"game/firstrun"))\nos.rename(os.path.join(root,"CAN YOU HEAR ME.txt"),os.path.join(root,"have a nice weekend!"))\nf = open(os.path.join(root,"characters/monika.chr"),"wb")\nf.write(bytes(bytearray([0,1,'+marker+'])))\nf.close()\nresult = True')
+}
+async function verifyChangedProject(page, marker) {
+  await verifyProject(page,[false,false,false,true])
+  assert.deepEqual(await execute(page,'import os\nresult = list(bytearray(open(os.path.join(renpy.config.basedir,"characters/monika.chr"),"rb").read()))'),[0,1,marker])
+  assert.equal(await execute(page,'result = open(os.path.join(renpy.config.basedir,"have a nice weekend!"),"rb").read().decode("ascii")'),'original root')
 }
 async function verifyPlayTime(game) {
   const url=base+'/game/'+game.id
@@ -148,15 +166,27 @@ try {
       throw Error('Runtime reinstall did not complete: '+engine)
     }
     const legacy=await open(original,true)
+    await changeProject(legacy,127)
     assert.equal(await execute(legacy,'renpy.take_screenshot()\nrenpy.save("legacy-proof")\nresult = renpy.can_load("legacy-proof")'),true)
     assert.equal(await legacy.evaluate(()=>window.__renplayRuntime.flush(10000)),true)
     await legacy.context().close()
-    const modern=await open(await reinstall('8.5.3'),true)
+    const legacyAgain=await open(original,true)
+    await verifyChangedProject(legacyAgain,127)
+    assert.equal(await execute(legacyAgain,'result = renpy.can_load("legacy-proof")'),true)
+    await legacyAgain.context().close()
+    const modernGame=await reinstall('8.5.3')
+    const modern=await open(modernGame,true)
+    await changeProject(modern,255)
     assert.equal(await execute(modern,'result = renpy.can_load("legacy-proof")'),false)
     assert.equal(await execute(modern,'renpy.take_screenshot()\nrenpy.save("modern-proof")\nresult = renpy.can_load("modern-proof")'),true)
     assert.equal(await modern.evaluate(()=>window.__renplayRuntime.flush(10000)),true)
     await modern.context().close()
+    const modernAgain=await open(modernGame,true)
+    await verifyChangedProject(modernAgain,255)
+    assert.equal(await execute(modernAgain,'result = renpy.can_load("modern-proof")'),true)
+    await modernAgain.context().close()
     const returned=await open(await reinstall('7.8.7'),true)
+    await verifyChangedProject(returned,127)
     assert.equal(await execute(returned,'result = renpy.can_load("legacy-proof") and not renpy.can_load("modern-proof")'),true)
     assert.equal(await returned.evaluate(()=>window.__renplayRuntime.loadSlot('legacy-proof')),true)
     await returned.context().close()

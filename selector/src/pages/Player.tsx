@@ -41,12 +41,9 @@ import { Bar, Pill } from '../lantern/controls'
 import { useGoBack } from '../lantern/flight'
 import { useModal } from '../lantern/modal'
 import { useDemoEmbed } from '../lib/demo-embed'
-
 type Panel = null | 'fullscreen'
-
 const HOME_TIP_KEY = 'renplay:home-screen-tip'
 const TURN_TIP_KEY = 'renplay:turn-tip'
-
 export default function Player() {
   const { data: account } = useAuth()
   const embed = useDemoEmbed()

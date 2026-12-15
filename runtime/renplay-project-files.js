@@ -7,7 +7,7 @@ function projectFilesRuntime(config, io) {
   var policy = config.policy, base = config.baseBuild
   var key = 'project-files:' + cfg.userId + ':' + cfg.saveProfile
   var record = null, baseline = null, applied = false, busy = false, active = false, blocked = false
-  var retryTimer = null, failures = 0, persistence = Promise.resolve()
+  var retryTimer = null, failures = 0, persistence = Promise.resolve(), scanning = false
   var limits = { files: 128, fileBytes: 262144, totalBytes: 1048576 }
 
   function fail(error) {
@@ -142,7 +142,7 @@ function projectFilesRuntime(config, io) {
     })
   }
 
-  function bootRequest() { return loadLocal().then(function () { return request('/boot', undefined, 3) }) }
+  function bootRequest() { return loadLocal().catch(function (e) { e.status = 409; throw e }).then(function () { return request('/boot', undefined, 3) }) }
 
   function acceptBoot(server, local) {
     var dirtySaves = local.some(function (e) { return !e.synced })
@@ -194,7 +194,7 @@ function projectFilesRuntime(config, io) {
 
   function scanFiles() {
     var paths = policy.rootFiles.slice()
-    if (policy.firstrun) paths.push('game/firstrun')
+    if (policy.firstrun && directory('/game')) paths.push('game/firstrun')
     if (policy.characters && directory('/characters')) FS.readdir('/characters').forEach(function (n) {
       if (allowed('characters/' + n)) paths.push('characters/' + n)
     })
@@ -244,6 +244,7 @@ function projectFilesRuntime(config, io) {
   function capture() {
     if (!applied || blocked) return
     try {
+      scanning = true
       var now = scanFiles(), changes = []
       baseline.forEach(function (_data, path) {
         if (!now.has(path)) changes.push({ path: path, kind: 'deleted' })
@@ -257,7 +258,7 @@ function projectFilesRuntime(config, io) {
         ensurePending()
         persist().catch(fail)
       }
-    } catch (e) { fail(e) }
+    } catch (e) { fail(e) } finally { scanning = false }
   }
 
   function installHooks() {
@@ -276,7 +277,7 @@ function projectFilesRuntime(config, io) {
       if (typeof original !== 'function') return
       FS[method] = function (first, second) {
         var paths = method === 'rename' || method === 'symlink' ? [first, second] : [first]
-        var changed = applied && paths.some(function (p) { return allowed(absolute(p).slice(1)) })
+        var changed = applied && !scanning && !(method === 'close' && first && (first.flags & 3) === 0) && paths.some(function (p) { return allowed(absolute(p).slice(1)) })
         var answer = original.apply(this, arguments)
         if (changed) io.scheduleScan(100)
         return answer
@@ -286,6 +287,7 @@ function projectFilesRuntime(config, io) {
 
   function retry(error) {
     active = false
+    if (blocked) return
     if (error.status && error.status >= 400 && error.status < 500 && error.status !== 401) { fail(error); return }
     io.state.online = false
     io.status()
@@ -293,7 +295,7 @@ function projectFilesRuntime(config, io) {
   }
 
   function kick() {
-    if (!applied || blocked || busy || io.signedOut() || io.state.inflight) return
+    if (!applied || blocked || busy || retryTimer || io.signedOut() || io.state.inflight) return
     if (active && io.state.queue.size) { io.pump(); return }
     if (!record.pending && !io.state.queue.size && same(record.changes, record.committed)) return
     var pending = ensurePending(), candidate = JSON.parse(JSON.stringify(record.changes))
@@ -303,11 +305,11 @@ function projectFilesRuntime(config, io) {
     // Write the complete local candidate before allowing any regular save
     // upload. A device crash can leave a prepared checkpoint, never a false
     // completed one.
-    persist().then(function () {
+    persist().catch(function (e) { fail(e); throw e }).then(function () {
       return request('/project/prepare', { baseBuild: base, id: pending.id, expectedRevision: pending.expectedRevision, changes: candidate })
     }).then(function (response) {
       if (response.committed) {
-        if (io.state.queue.size) throw Error('A previous project commit needs recovery. Reopen the game.')
+        if (io.state.queue.size) { var e = Error('A previous project commit needs recovery. Reopen the game.'); e.status = 409; throw e }
         return response.committed
       }
       if (io.state.queue.size) { active = true; return null }
@@ -315,12 +317,12 @@ function projectFilesRuntime(config, io) {
       return request('/project/commit', { baseBuild: base, id: pending.id }).then(function (r) { return r.snapshot })
     }).then(function (snapshot) {
       if (snapshot) {
-        if (snapshot.baseBuild !== base || snapshot.revision !== pending.expectedRevision + 1 || !same(snapshot.changes, candidate)) throw Error('Unexpected project checkpoint response.')
+        if (snapshot.baseBuild !== base || snapshot.revision !== pending.expectedRevision + 1 || !same(snapshot.changes, candidate)) { var e = Error('Unexpected project checkpoint response.'); e.status = 409; throw e }
         record.revision = snapshot.revision
         record.committed = candidate
         record.pending = null
         if (!same(record.changes, candidate) || io.state.queue.size) ensurePending()
-        return persist().then(function () {
+        return persist().catch(function (e) { fail(e); throw e }).then(function () {
           io.state.online = true
           io.state.lastSync = Date.now()
           failures = 0

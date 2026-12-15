@@ -52,6 +52,37 @@ function game(a: App, id = 'safe', { walkthroughFile, ...extras }: Partial<GameR
 }
 
 describe('accounts authentication and security', () => {
+  it('reserves project checkpoints by profile and base, blocks incomplete boot, and resets without deleting saves', async () => {
+    const a=await start(), admin=await login(a), id=await add(a,admin), player=await login(a,'player','player password')
+    game(a,'ddlc',{title:'Doki Doki Literature Club',engine:'7.8.7',isolated_saves:1,save_dir:'Shared'})
+    const active=a.services.saveStores.profile(id,'ddlc'), url='/api/saves/ddlc'
+    const auth={'Cookie':player,'x-omniplay-save-profile':active.profile.id,...site}
+    const initial=await request(a.app).get(url+'/boot').set(auth).expect(200)
+    const baseBuild=initial.body.project.snapshot.baseBuild, checkpoint='a'.repeat(32)
+    const changes=[{path:'characters/monika.chr',kind:'deleted'}]
+    const prepare={baseBuild,id:checkpoint,expectedRevision:0,changes}
+    await request(a.app).post(url+'/project/prepare').set({...auth,Cookie:admin}).send(prepare).expect(412)
+    await request(a.app).post(url+'/project/prepare').set(auth).send({...prepare,baseBuild:'wrong'}).expect(412)
+    await request(a.app).post(url+'/project/prepare').set(auth).send({...prepare,changes:[{path:'../escape',kind:'deleted'}]}).expect(400)
+    await request(a.app).post(url+'/project/prepare').set(auth).send(prepare).expect(200)
+    await request(a.app).get(url+'/boot').set(auth).expect(409)
+    const pending=await request(a.app).get(url+'/boot').set({...auth,'x-omniplay-project-checkpoint':checkpoint}).expect(200)
+    expect(pending.body.project.pending.id).toBe(checkpoint)
+    await request(a.app).put(url+'/file?path=Shared/persistent').set({...auth,'x-omniplay-project-base':baseBuild}).send(Buffer.from('state')).expect(409)
+    await request(a.app).put(url+'/file?path=Shared/persistent').set({...auth,'x-omniplay-project-base':baseBuild,'x-omniplay-project-checkpoint':checkpoint}).send(Buffer.from('state')).expect(200)
+    await request(a.app).post(url+'/project/commit').set(auth).send({baseBuild,id:checkpoint}).expect(200)
+    const committed=await request(a.app).get(url+'/boot').set(auth).expect(200)
+    expect(committed.body.project.snapshot).toMatchObject({revision:1,changes})
+    expect((await active.store.read(active.dir,'persistent')).toString()).toBe('state')
+    const other=a.services.saveStores.profile(1,'ddlc')
+    const separate=await request(a.app).get(url+'/boot').set({...auth,Cookie:admin,'x-omniplay-save-profile':other.profile.id}).expect(200)
+    expect(separate.body.project.snapshot).toMatchObject({revision:0,changes:[]})
+    await request(a.app).post(url+'/project/prepare').set(auth).send({...prepare,id:'b'.repeat(32)}).expect(409)
+    await request(a.app).post(url+'/project/reset').set(auth).send({baseBuild,expectedRevision:1}).expect(200)
+    const reset=await request(a.app).get(url+'/boot').set(auth).expect(200)
+    expect(reset.body.project.snapshot).toMatchObject({revision:2,changes:[]})
+    expect((await active.store.read(active.dir,'persistent')).toString()).toBe('state')
+  })
   it('restricts download retention and explicit deletion to admins without touching installed games or saves', async () => {
     const cfg = config(), a = await start(cfg), admin = await login(a)
     await add(a, admin)

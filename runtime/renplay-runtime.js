@@ -252,7 +252,7 @@
   function idbPut(path, data, mtime, synced, base) {
     return idbTx('readwrite', function (s) {
       s.put({ key: localKey(path), userId: cfg.userId, ...(cfg.saveProfile ? { profile: cfg.saveProfile } : {}), game: cfg.id, path: path, data: data, mtime: mtime, synced: synced ? 1 : 0, base: base })
-    }).catch(function () {})
+    }).catch(function (e) { if (project) project.fail(e) })
   }
 
   function idbAll() {
@@ -260,7 +260,8 @@
       return s.getAll()
     }).then(function (entries) {
       return entries.filter(function (entry) { return entry.userId === cfg.userId && entry.profile === cfg.saveProfile })
-    }).catch(function () {
+    }).catch(function (e) {
+      if (project) throw e
       return []
     })
   }
@@ -285,7 +286,7 @@
           s.put(v)
         }
       }
-    }).catch(function () {})
+    }).catch(function (e) { if (project) project.fail(e) })
   }
 
   // ---------------------------------------------------------------- helpers
@@ -569,7 +570,7 @@
         if (!r.ok && !deleteKept && !(r.status === 404 && !item.data && !cfg.saveProfile)) throw new Error('HTTP ' + r.status)
         state.online = true
         state.failures = 0
-        state.lastSync = Date.now()
+        if (!project) state.lastSync = Date.now()
         state.unanswered.delete(path)
         if (!item.data) {
           state.base.delete(path)

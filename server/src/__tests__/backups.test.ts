@@ -1,3 +1,5 @@
+import { ProjectFilesStore } from '../saves/project-files.js'
+import { storyFilesPolicy } from '../shared/project-files.js'
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -272,6 +274,9 @@ it('restores isolated profile identities, saves, notes and both kinds of history
     db.insertGame({ id: 'a', title: 'A', save_dir: 'Shared', engine: '7.8.7', isolated_saves: 1 })
     const stores = new SaveStores(cfg, db)
     const profile = stores.profile(1, 'a')
+    const project = new ProjectFilesStore(profile.store,profile.dir,storyFilesPolicy(),'base-a')
+    await project.prepare('a'.repeat(32),0,[{path:'characters/monika.chr',kind:'deleted'}])
+    await project.commit('a'.repeat(32))
     await profile.store.write(profile.dir, '1-1.save', Buffer.from('old'))
     await profile.store.write(profile.dir, '1-1.save', Buffer.from('new'))
     stores.setNote(1, profile.noteDir, '1-1.save', { title: 'Named', note: 'Keep', pinned_at: '2026-01-01' }, '')
@@ -304,6 +309,7 @@ it('restores isolated profile identities, saves, notes and both kinds of history
     restored.updateGame('a', { engine: '7.8.7' })
     const legacy = recovered.profile(1, 'a')
     expect(legacy.profile.id).toBe(profile.profile.id)
+    expect((await new ProjectFilesStore(legacy.store,legacy.dir,storyFilesPolicy(),'base-a').inspect()).snapshot).toMatchObject({revision:1,changes:[{path:'characters/monika.chr',kind:'deleted'}]})
     expect((await legacy.store.read(legacy.dir, '1-1.save')).toString()).toBe('new')
     expect(recovered.note(1, legacy.noteDir, '1-1.save')).toMatchObject({ title: 'Named', note: 'Keep', pinned_at: '2026-01-01' })
     const history = await legacy.store.history(legacy.dir, '1-1.save')

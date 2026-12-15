@@ -16,7 +16,7 @@ const SHARED = join(SERVER, 'shared')
 const MAX_LINES = 600
 const LARGER = {
   'selector/src/index.css': 2256,
-  'runtime/renplay-runtime.js': 1692, // Project checkpoint integration uses the existing boot, save queue and flush hooks.
+  'runtime/renplay-runtime.js': 1693, // Project checkpoint integration uses the existing boot, save queue and flush hooks.
   'server/src/art/store.ts': 839,
 }
 
@@ -59,7 +59,8 @@ const LARGER = {
 // Round-trip global archive names and domain-scoped MultiPersistent routing.
 // Absolute personal play time, stale corrections, account and content access, and unchanged recorded sessions.
 // Project file journal, bounded data paths, tombstones, conflict recovery and profile isolation.
-const TEST_LINES = 16707
+// Checkpoint authorization, isolation, reset and backup round-trip.
+const TEST_LINES = 16744
 const TEST_ROOM = 100
 
 const problems = []
