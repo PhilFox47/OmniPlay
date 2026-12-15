@@ -46,7 +46,8 @@ const LARGER = {
 // Legacy desktop singleton adaptation and stale module bytecode regression coverage.
 // Save-profile registry, reused identities and actual storage/history isolation across reopen.
 // Bounded save protocol inspection and read-only legacy candidate inventory.
-const TEST_LINES = 16251
+// Verified copy-only migration, explicit selection, retained history and retry safety.
+const TEST_LINES = 16336
 const TEST_ROOM = 100
 
 const problems = []

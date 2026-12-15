@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Config } from '../config.js'
@@ -7,6 +8,7 @@ import { HttpError } from '../util/paths.js'
 import { folderKey } from './folders.js'
 import { resolveSaveProfile, type SaveProfile } from './profiles.js'
 import { inspectSaveFormat, SAVE_FILE_BYTES } from './savefile.js'
+import { migrateLegacyProfile, type MigrationSelection } from './migration.js'
 import { SaveStore, SHARED_DIRS, isSharedDir } from './store.js'
 
 /** What a person wrote about one of their saves. A save with none of it has no row. */
@@ -82,11 +84,31 @@ export class SaveStores {
       const files = []
       for (const file of await store.list(dir)) {
         const kind = file.name.endsWith('.save') && !file.name.includes('/') ? 'slot' : file.name === 'persistent' || file.name === 'sync/persistent' ? 'persistent' : null
-        const format = kind && file.size <= SAVE_FILE_BYTES ? await inspectSaveFormat(await store.read(dir, file.name), kind, profile.domain) : null
-        files.push({ ...file, format })
+        const data = kind && file.size <= SAVE_FILE_BYTES ? await store.read(dir, file.name) : null
+        const format = data && kind ? await inspectSaveFormat(data, kind, profile.domain) : null
+        files.push({ ...file, format, sha256: data ? createHash('sha256').update(data).digest('hex') : null })
       }
       return { candidates, files }
     })
+  }
+
+  /** Internal, explicit migration. No live endpoint calls this until the profile lifecycle is wired. */
+  async migrateLegacy(user: number, gameId: string, selection: MigrationSelection) {
+    const target = this.profile(user, gameId)
+    const source = this.of(user)
+    const game = this.db.getGame(gameId)!
+    if (selection.profile !== target.profile.id || !game.save_dir || isSharedDir(game.save_dir)) throw new HttpError(409, 'Choose the active profile and a legacy save folder')
+    const dir = game.save_dir
+    return source.withFolder(dir, () => target.store.withFolder(target.dir, () =>
+      migrateLegacyProfile({
+        db: this.db, accountRoot: this.folder(user), profile: target.profile, sourceDir: dir, selection,
+        backupDir: this.cfg.backupDir ?? join(this.cfg.dataDir, 'backups', 'saves'),
+        revalidate: () => {
+          const current = resolveSaveProfile(this.db, user, gameId)
+          if (current.id !== target.profile.id || this.db.getGame(gameId)?.save_dir !== dir) throw new HttpError(409, 'The installation or save profile changed')
+        },
+      }),
+    ))
   }
 
   /**
