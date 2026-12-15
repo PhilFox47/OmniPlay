@@ -265,6 +265,7 @@ export async function extractProject(
   // Phase B: archives, in name order. The first archive holding a name wins.
   rpas.sort((a, b) => Number(!!a.e.inherited) - Number(!!b.e.inherited) || a.rel.localeCompare(b.rel))
   for (const { rel: archiveRel, e } of rpas) {
+    await limiter.drain()
     ranges.clear()
     ctx.checkAbort()
     let index = null

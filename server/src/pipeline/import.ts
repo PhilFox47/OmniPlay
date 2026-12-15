@@ -162,6 +162,8 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
       const baseSha256 = await sha256File(basePath)
       if (previousConversion && baseSha256 !== previousConversion.baseSha256) throw new HttpError(409, 'The original archive has changed. Install a new mod copy or restore the original archive')
       source.sha256 = await sha256File(archivePath)
+      const priorSource = target ? parseJson<GameSource>(target.source, {}) : undefined
+      if (priorSource?.archive === source.archive && priorSource.sha256 && priorSource.sha256 !== source.sha256) throw new HttpError(409, 'The mod archive changed. Upload the update under a new filename')
       const base = await openZip(basePath)
       try {
         const combined = await combineDdlc(base, src, p.conversion.strategy)
@@ -247,7 +249,7 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
     } finally {
       await Promise.allSettled([assets.close(), zipPack.close()])
     }
-    const mutablePolicy = p.conversion ? storyFilesPolicy() : projectPolicyFor({ title: res.meta.title ?? match?.recipe.title, saveDir: match?.recipe.saveDir ?? res.meta.saveDir, recipeId: match?.recipe.id }, match?.recipe.build?.mutableFiles)
+    const mutablePolicy = (p.conversion || source.ddlcBase) ? storyFilesPolicy() : projectPolicyFor({ title: res.meta.title ?? match?.recipe.title, saveDir: match?.recipe.saveDir ?? res.meta.saveDir, recipeId: match?.recipe.id }, match?.recipe.build?.mutableFiles)
     const rootFiles = new Map<string, Buffer>()
     const rootNames = new Set<string>()
     let rootBytes = 0
@@ -315,7 +317,7 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
       build,
       engine,
       renpyVersion: gameRenpy,
-      title: meta.title,
+      title: modTitle || meta.title,
       version: meta.version,
       saveDir,
       screen: meta.screen,
@@ -324,7 +326,7 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
       streamed: asm.streamed,
       zipBytes: asm.zipBytes,
       mods: p.reapplyMods && existing ? await modsInfo(deps, existing.id) : null,
-      ...(mutablePolicy ? { projectPolicy: mutablePolicy, projectBase: sha1(JSON.stringify([source.sha256, source.conversion?.baseSha256, source.conversion?.strategy, engine, settings.exclude ?? [], [...extra].map(([name, data]) => [name, sha1(data)]).sort()])) } : {}),
+      ...(mutablePolicy ? { projectPolicy: mutablePolicy, projectBase: sha1(JSON.stringify([source.sha256, ...(source.conversion ? [source.conversion.baseSha256, source.conversion.strategy] : []), engine, settings.exclude ?? [], [...extra].map(([name, data]) => [name, sha1(data)]).sort()])) } : {}),
     }
     await builds.writeInfo(staging, info)
     await mkdir(builds.gameDir(id), { recursive: true })
@@ -355,6 +357,7 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
       source: JSON.stringify(source),
       build_options: JSON.stringify(options),
       installed_at: new Date().toISOString(),
+      ...(p.conversion ? { separate_installation: 1, isolated_saves: 1 } : {}),
     }
     if (saveDir) row.save_dir = saveDir
     if (meta.screen) {

@@ -3,7 +3,7 @@ import { mkdir, readFile, readdir, rm, stat, unlink, writeFile } from 'node:fs/p
 import { basename, join, relative } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { Router } from 'express'
-import { assertArchiveRemovable, conversionOf, conversionRequest } from './conversions.js'
+import { archiveNeeded, assertArchiveRemovable, conversionOf, conversionRequest } from './conversions.js'
 import { KEEP_DOWNLOADS, archiveIdentity, publishUpload } from './archives.js'
 import { parseJson, type GameSource } from '../db.js'
 import { INSPECT_VERSION, enqueueImport, inspectArchive } from '../pipeline/import.js'
@@ -78,6 +78,7 @@ export function createLibraryRouter(deps: Services): Router {
           sha256,
           info,
           installedAs: installedBy.get(f.rel) ?? null,
+          ...(archiveNeeded(db, f.rel) ? { neededByConversion: true } : {}),
           recipe: match
             ? {
                 id: match.recipe.id,

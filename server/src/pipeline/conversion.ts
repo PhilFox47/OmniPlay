@@ -1,6 +1,7 @@
 import { basename } from 'node:path'
 import { HttpError, cleanRelPath } from '../util/paths.js'
 import type { ArchiveSource, SourceEntry } from './archive.js'
+import { pythonOf } from './detect.js'
 import { detectLayout } from './project.js'
 import { readRpaIndex } from './rpa.js'
 import type { ConversionStrategy } from '../shared/conversions.js'
@@ -68,8 +69,9 @@ export async function combineDdlc(base: ArchiveSource, mod: ArchiveSource, reque
   const layout = modRoot(mod.entries)
   const original = relativeEntries(base, root)
   const modifications = relativeEntries(mod, layout.root, layout.flat)
-  const ownRuntime = [...modifications.keys()].some(n => engineData.test(n))
-  const modScripts = new Set<string>()
+  const modPaths = [...modifications.keys()]
+  const ownRuntime = modifications.has('renpy/vc_version.py') || modifications.has('renpy/__init__.py') || pythonOf(modPaths, '') !== undefined
+  const modScripts = new Set<string>(), packedModPaths = new Set<string>()
   let scriptArchive = false
   for (const [name, entry] of modifications) {
     if (!name.startsWith('game/')) continue
@@ -78,6 +80,8 @@ export async function combineDdlc(base: ArchiveSource, mod: ArchiveSource, reque
     if (rpa.test(rel)) {
       const index = await readRpaIndex(entry)
       if (!index) throw new HttpError(400, 'Cannot inspect mod archive ' + basename(name))
+      for (const file of index.files) packedModPaths.add('game/' + file.name.toLowerCase())
+      entry.omit = new Set(index.files.filter(file => privateData.test('game/' + file.name)).map(file => file.name))
       const names = index.files.filter(file => script.test(file.name)).map(file => scriptKey(file.name))
       if (names.length && /(?:^|\/)scripts\.rpa$/i.test(rel)) scriptArchive = true
       for (const n of names) modScripts.add(n)
@@ -89,7 +93,7 @@ export async function combineDdlc(base: ArchiveSource, mod: ArchiveSource, reque
   const entries = [...modifications.values()]
   let inherited = 0
   for (const [name, entry] of original) {
-    if (names.has(name.toLowerCase())) continue
+    if (names.has(name.toLowerCase()) || packedModPaths.has(name.toLowerCase())) continue
     if (engineData.test(name) && ownRuntime) continue
     if (name.startsWith('game/')) {
       const rel = name.slice(5)
@@ -100,7 +104,7 @@ export async function combineDdlc(base: ArchiveSource, mod: ArchiveSource, reque
       if (rpa.test(rel)) {
         const index = await readRpaIndex(entry)
         if (!index) throw new HttpError(400, 'Cannot inspect inherited archive ' + basename(name))
-        const omit = new Set(index.files.filter(file => script.test(file.name) && (strategy === 'assets' || modScripts.has(scriptKey(file.name)))).map(file => file.name))
+        const omit = new Set(index.files.filter(file => privateData.test('game/' + file.name) || script.test(file.name) && (strategy === 'assets' || modScripts.has(scriptKey(file.name)))).map(file => file.name))
         entries.push({ ...entry, inherited: true, omit })
         inherited++
         continue

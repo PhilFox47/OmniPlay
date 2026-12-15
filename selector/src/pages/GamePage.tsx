@@ -417,6 +417,7 @@ function Details({ game, section, onChangeArt }: { game: Game; section: 'details
               </Row>
             )}
             {game.source.archive && <Row label="Source">{game.source.archive}</Row>}
+            {game.source.conversion && <><Row label="Base game">Doki Doki Literature Club</Row><Row label="Base archive">{game.source.conversion.baseArchive}</Row><Row label="Mod structure">{game.source.conversion.strategy === 'overlay' ? 'Classic overlay' : 'Own scripts'}</Row></>}
             {!staticDemo && <Row label="Download">{game.canReinstall ? 'Kept for reinstalling' : 'Not kept. Add the download again to reinstall.'}</Row>}
             {game.installedAt && <Row label="Installed">{capitalize(ago(game.installedAt))}</Row>}
           </div>
@@ -434,7 +435,9 @@ function Details({ game, section, onChangeArt }: { game: Game; section: 'details
               {game.canReinstall && isRenpy(game) && (
                 <Pill size="sm" variant="s" onClick={() => { setInstallCopy(true); setReinstall(true) }}>Install copy</Pill>
               )}
-              {game.canReinstall && (
+              {game.source.conversion && <Pill size="sm" variant="s" to={'/add?update-mod=' + encodeURIComponent(game.id)}>Update from mod archive</Pill>}
+              {!game.source.conversion && game.canReinstall && (game.source.ddlcBase || /^Doki Doki Literature Club!?$/i.test(game.title)) && <Pill size="sm" variant="s" to={'/add?base=' + encodeURIComponent(game.source.archive!)}>Install DDLC mod</Pill>}
+              {game.canReinstall && !game.source.conversion && (
                 <Pill size="sm" variant="q" onClick={() => setConfirm('download')}>
                   Delete download
                 </Pill>
@@ -461,7 +464,7 @@ function Details({ game, section, onChangeArt }: { game: Game; section: 'details
             onClick={async () => {
               setReinstall(false)
               const engine = reinstallEngine || game.engine || undefined
-              if (installCopy) await act(() => post('/api/imports', { source: { kind: 'archive', path: game.source.archive }, separate: true, ...(engine ? { engine } : {}) }), 'Installing copy')
+              if (installCopy) await act(() => post('/api/imports', { source: { kind: 'archive', path: game.source.archive }, separate: true, ...(game.source.conversion ? { conversion: game.source.conversion } : {}), ...(engine ? { engine } : {}) }), 'Installing copy')
               else await act(() => post(`/api/games/${game.id}/reinstall`, { reapplyMods: reapply, ...(reinstallEngine ? { engine: reinstallEngine } : {}) }), 'Installing in the background')
             }}
           >

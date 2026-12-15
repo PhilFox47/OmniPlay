@@ -169,6 +169,7 @@ export interface Archive {
   sha256: string | null
   info: ArchiveInfo | null
   installedAs: string | null
+  neededByConversion?: boolean
   recipe: { id: string; title: string; version: string | null; status: string; exact: boolean; art: ArtSet; nsfw: boolean } | null
   existingGame: string | null
 }
