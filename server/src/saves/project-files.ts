@@ -1,8 +1,8 @@
 import { lstat, readFile, readdir, unlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { HttpError } from '../util/paths.js'
-import { writeFileAtomic } from '../util/fsx.js'
-import { PROJECT_FILES_LIMITS, projectPathAllowed, type ProjectFileChange, type ProjectFilesPolicy, type ProjectFilesSnapshot } from '../shared/project-files.js'
+import { sha1, writeFileAtomic } from '../util/fsx.js'
+import { PROJECT_FILES_LIMITS, projectPathAllowed, type ProjectFileChange, type ProjectFilesBoot, type ProjectFilesPolicy, type ProjectFilesSnapshot } from '../shared/project-files.js'
 import type { SaveStore } from './store.js'
 
 interface Checkpoint {
@@ -16,6 +16,7 @@ interface Journal {
   current: ProjectFilesSnapshot
   pending: Checkpoint | null
   lastCommit: string | null
+  saveFingerprint?: string
 }
 
 const MAX_HISTORY = 10
@@ -94,7 +95,7 @@ export class ProjectFilesStore {
     return readFile(path, 'utf8')
   }
 
-  private async load(): Promise<Journal> {
+  private async load(allowOtherBase = false): Promise<Journal> {
     await this.checkRoot()
     const raw = await this.read(join(this.root, 'state.json'))
     if (raw === null) return this.empty()
@@ -103,7 +104,10 @@ export class ProjectFilesStore {
       record = JSON.parse(raw) as Journal
       if (record.format !== 1 || record.current.format !== 1 || !baseValid(record.current.baseBuild) || record.current.policyVersion !== 1 ||
           !revisionValid(record.current.revision) || !(record.lastCommit === null || idValid(record.lastCommit))) throw Error('Invalid journal')
-      if (record.current.baseBuild !== this.base || record.current.policyVersion !== this.policy.version) throw new HttpError(409, 'The project base changed. Recover the previous personal files before playing.')
+      if (record.current.baseBuild !== this.base || record.current.policyVersion !== this.policy.version) {
+        if (allowOtherBase) return record
+        throw new HttpError(409, 'The project base changed. Recover the previous personal files before playing.')
+      }
       record.current.changes = validateProjectChanges(record.current.changes, this.policy)
       if (record.pending !== null) {
         if (!idValid(record.pending.id) || record.pending.expectedRevision !== record.current.revision) throw Error('Invalid checkpoint')
@@ -146,22 +150,36 @@ export class ProjectFilesStore {
     })
   }
 
+  /** Called while the profile save lock is held, so boot never reads half a checkpoint. */
+  async boot(checkpoint: string | undefined): Promise<ProjectFilesBoot> {
+    const record = await this.load()
+    if (record.pending && record.pending.id !== checkpoint) throw new HttpError(409, 'Another device has an unfinished project checkpoint. Reopen it there to finish syncing.')
+    return { snapshot: record.current, pending: record.pending && { id: record.pending.id, changes: record.pending.changes }, lastCommit: record.lastCommit }
+  }
+
+  /** Called inside SaveStore's existing write lock, never acquire it twice. */
+  async guard(checkpoint: string | undefined): Promise<void> {
+    const record = await this.load()
+    if (!checkpoint || record.pending?.id !== checkpoint) throw new HttpError(409, 'Open the game again before changing its personal saves')
+  }
+
   /** Reserve a revision before ordinary saves start uploading. Retries with the
    * same checkpoint can update its candidate, but cannot take another's lease.
    */
-  async prepare(id: string, expectedRevision: number, changes: unknown): Promise<void> {
+  async prepare(id: string, expectedRevision: number, changes: unknown): Promise<ProjectFilesSnapshot | null> {
     if (!idValid(id) || !revisionValid(expectedRevision)) throw new HttpError(400, 'Invalid project checkpoint')
     const candidate = validateProjectChanges(changes, this.policy)
-    await this.saves.withFolder(this.dir, async () => {
+    return this.saves.withFolder(this.dir, async () => {
       const record = await this.load()
       if (record.lastCommit === id && record.current.revision === expectedRevision + 1 &&
-          JSON.stringify(record.current.changes) === JSON.stringify(candidate)) return
+          JSON.stringify(record.current.changes) === JSON.stringify(candidate)) return record.current
       if (record.current.revision !== expectedRevision || (record.pending && record.pending.id !== id)) {
         await this.archive('conflicts', id, { format: 1, baseBuild: this.base, policyVersion: this.policy.version, expectedRevision, changes: candidate })
         throw new HttpError(409, 'The personal project changed on another device')
       }
       record.pending = { id, expectedRevision, changes: candidate }
       await this.write(record)
+      return null
     })
   }
 
@@ -177,6 +195,8 @@ export class ProjectFilesStore {
       record.current = { ...record.current, revision: record.current.revision + 1, changes: record.pending.changes }
       record.pending = null
       record.lastCommit = id
+      // Record the regular save versions that belong to this completed checkpoint.
+      record.saveFingerprint = sha1(JSON.stringify((await this.saves.list(this.dir)).sort((a, b) => a.name.localeCompare(b.name))))
       await this.write(record)
       return record.current
     })
@@ -185,13 +205,14 @@ export class ProjectFilesStore {
   /** An intentional reset is a new revision, not removal of revision history.
    * Incomplete checkpoints require recovery rather than silently dropping saves.
    */
-  async reset(expectedRevision: number): Promise<ProjectFilesSnapshot> {
+  async reset(expectedRevision: number, previousBase?: string): Promise<ProjectFilesSnapshot> {
     return this.saves.withFolder(this.dir, async () => {
-      const record = await this.load()
-      if (record.pending || record.current.revision !== expectedRevision || !revisionValid(expectedRevision) || expectedRevision >= Number.MAX_SAFE_INTEGER) throw new HttpError(409, 'The personal project changed or needs recovery')
+      const record = await this.load(previousBase !== undefined)
+      if (record.current.baseBuild !== (previousBase ?? this.base) || record.pending || record.current.revision !== expectedRevision || !revisionValid(expectedRevision) || expectedRevision >= Number.MAX_SAFE_INTEGER) throw new HttpError(409, 'The personal project changed or needs recovery')
       await this.archive('history', String(record.current.revision).padStart(16, '0'), record.current)
-      record.current = { ...record.current, revision: expectedRevision + 1, changes: [] }
+      record.current = { format: 1, baseBuild: this.base, policyVersion: this.policy.version, revision: expectedRevision + 1, changes: [] }
       record.lastCommit = null
+      delete record.saveFingerprint
       await this.write(record)
       return record.current
     })

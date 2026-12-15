@@ -11,6 +11,8 @@ import { createSavesImportRouter } from './import-routes.js'
 import { SHARED_DIRS, type SaveStore } from './store.js'
 import { folderKey } from './folders.js'
 import { usesSaveProfile } from './profiles.js'
+import { ProjectFilesStore } from './project-files.js'
+import { projectConfig } from '../games/project-files.js'
 import { isProfileArchiveFolder } from '../shared/save-profile-archive.js'
 import { ARTEMIS_STORAGE_FILE } from '../shared/html.js'
 import { parseArtemisSnapshot } from './artemis.js'
@@ -61,6 +63,32 @@ function gameSaves(s: Services): Router {
     if (active.profile ? supplied !== active.profile.id : supplied !== undefined) throw new HttpError(412, 'This save profile is no longer active. Reopen the game.')
     return active
   }
+  const personalProject = async (g: GameRow, active: ReturnType<typeof scope>) => {
+    if (!active.profile || s.cfg.demo) return null
+    const config = await projectConfig(g, s.builds)
+    return config && { config, journal: new ProjectFilesStore(active.store, active.dir, config.policy, config.baseBuild) }
+  }
+  const projectRequest = async (req: Request) => {
+    const g = game(req), active = runtimeScope(req, g)
+    const project = await personalProject(g, active)
+    if (!project) throw new HttpError(404, 'Personal project files are not enabled for this installation')
+    if (req.body?.baseBuild !== project.config.baseBuild) throw new HttpError(412, 'The project build changed. Reopen the game.')
+    return project.journal
+  }
+  router.post('/:id/project/prepare', async (req, res) => {
+    const journal = await projectRequest(req)
+    const committed = await journal.prepare(req.body?.id, req.body?.expectedRevision, req.body?.changes)
+    res.json({ committed })
+  })
+  router.post('/:id/project/commit', async (req, res) => {
+    const journal = await projectRequest(req)
+    res.json({ snapshot: await journal.commit(req.body?.id) })
+  })
+  router.post('/:id/project/reset', async (req, res) => {
+    const journal = await projectRequest(req)
+    res.json({ snapshot: await journal.reset(req.body?.expectedRevision, req.body?.previousBase) })
+  })
+
   const runtimePath = (req: Request, g: GameRow) => {
     const active = runtimeScope(req, g)
     if (!active.profile) return { ...resolvePath(req.query['path']), store: active.store, noteDir: null }
@@ -103,6 +131,9 @@ function gameSaves(s: Services): Router {
   router.get('/:id/boot', async (req, res) => {
     const g = game(req)
     const active = runtimeScope(req, g)
+    const project = await personalProject(g, active)
+    const readBoot = async () => {
+    const projectBoot = project && await project.journal.boot(req.header('x-omniplay-project-checkpoint'))
     const files: Array<{ path: string; data: string; mtime: number }> = []
     const lazy: Array<{ path: string; size: number; mtime: number }> = []
     if (g.save_dir) {
@@ -123,7 +154,10 @@ function gameSaves(s: Services): Router {
       for (const f of await s.saves.list(dir)) lazy.push({ path: `${dir}/${f.name}`, size: f.size, mtime: f.mtimeMs })
     }
     res.setHeader('Cache-Control', 'no-store')
-    res.json({ saveDir: g.save_dir || null, files, lazy, serverTime: Date.now(), ...(active.profile ? { profile: active.profile.id } : {}) })
+    res.json({ saveDir: g.save_dir || null, files, lazy, serverTime: Date.now(), ...(active.profile ? { profile: active.profile.id } : {}), ...(projectBoot ? { project: projectBoot } : {}) })
+    }
+    if (project) await active.store.withFolder(active.dir, readBoot)
+    else await readBoot()
   })
 
   /** The version the device last saw, for the conflict rule. Older runtimes send none. */
@@ -175,6 +209,8 @@ function gameSaves(s: Services): Router {
   router.put('/:id/file', express.raw({ type: () => true, limit: limits.file }), async (req, res) => {
     const g = game(req)
     const { dir, name, store } = runtimePath(req, g)
+    const active = runtimeScope(req, g)
+    const project = store === active.store ? await personalProject(g, active) : null
     const artemis = artemisPath(g, dir, name)
     const body = req.body as Buffer
     if (!Buffer.isBuffer(body)) throw new HttpError(400, 'Expected a binary body')
@@ -191,15 +227,31 @@ function gameSaves(s: Services): Router {
     }
     const rawUnanswered = req.header('x-unanswered')
     const unanswered = rawUnanswered && /^[0-9a-f]{1,8}:\d{1,9}$/.test(rawUnanswered) ? rawUnanswered : undefined
-    const f = await store.write(dir, name, body, { mtimeMs: mtime, reason: 'game', base, unanswered, everyKind: artemis || dir === 'persistent', guard: () => { runtimeScope(req, game(req)) } })
+    const f = await store.write(dir, name, body, { mtimeMs: mtime, reason: 'game', base, unanswered, everyKind: artemis || dir === 'persistent', guard: async () => {
+      const current = game(req)
+      runtimeScope(req, current)
+      if (project) {
+        if (current.build !== g.build || req.header('x-omniplay-project-base') !== project.config.baseBuild) throw new HttpError(412, 'The project build changed. Reopen the game.')
+        await project.journal.guard(req.header('x-omniplay-project-checkpoint'))
+      }
+    } })
     res.json({ ok: true, size: f.size, mtime: f.mtimeMs, sha1: sha1(body), ...(f.conflict ? { conflict: f.conflict } : {}) })
   })
 
   router.delete('/:id/file', async (req, res) => {
     const g = game(req)
     const { dir, name, store, noteDir } = runtimePath(req, g)
+    const active = runtimeScope(req, g)
+    const project = store === active.store ? await personalProject(g, active) : null
     if (artemisPath(g, dir, name)) throw new HttpError(400, 'Delete native saves through the game')
-    const removed = await store.remove(dir, name, 'game-delete', baseHeader(req), () => { runtimeScope(req, game(req)) })
+    const removed = await store.remove(dir, name, 'game-delete', baseHeader(req), async () => {
+      const current = game(req)
+      runtimeScope(req, current)
+      if (project) {
+        if (current.build !== g.build || req.header('x-omniplay-project-base') !== project.config.baseBuild) throw new HttpError(412, 'The project build changed. Reopen the game.')
+        await project.journal.guard(req.header('x-omniplay-project-checkpoint'))
+      }
+    })
     // Another device saved it since this one last saw it: the save stays, and the device loads it.
     if (removed === 'changed') {
       res.status(409).json({ conflict: 'kept', mtime: (await store.stat(dir, name))?.mtimeMs ?? 0 })

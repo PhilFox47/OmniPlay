@@ -1,5 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { ProjectFilesPolicy } from '../shared/project-files.js'
 import type { Config } from '../config.js'
 import { isWebGame, type Db } from '../db.js'
 import { presence, walkFiles, writeFileAtomic } from '../util/fsx.js'
@@ -36,6 +37,9 @@ export interface BuildInfo {
   streamed?: { files: number; bytes: number }
   zipBytes?: number
   mods?: { hash: string; files: number } | null
+  projectPolicy?: ProjectFilesPolicy
+  /** Archive and patch identity, stable across compatible reinstalls. */
+  projectBase?: string
 }
 
 /** A build's folder name: its base, then `.m<hash>` for the build with the mods applied. */

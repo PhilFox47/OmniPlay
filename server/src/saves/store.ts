@@ -133,13 +133,13 @@ export class SaveStore {
    * says what happened to the slot: a file `added`, one `replaced`, the server's copy `kept`, or
    * the same file `same` as was there.
    */
-  async write(saveDir: string, name: string, data: Buffer, opts: { mtimeMs?: number; reason?: SaveReason; base?: number; everyKind?: boolean; unanswered?: string; guard?: () => void; onlyIfMissing?: boolean } = {}): Promise<SaveFile & { outcome: WriteOutcome; conflict?: 'kept' | 'replaced' }> {
+  async write(saveDir: string, name: string, data: Buffer, opts: { mtimeMs?: number; reason?: SaveReason; base?: number; everyKind?: boolean; unanswered?: string; guard?: () => void | Promise<void>; onlyIfMissing?: boolean } = {}): Promise<SaveFile & { outcome: WriteOutcome; conflict?: 'kept' | 'replaced' }> {
     const rel = cleanRelPath(name)
     if (isJunk(rel)) throw new HttpError(400, 'Refusing temporary file')
     if (data.length > SAVE_FILE_BYTES) throw new HttpError(413, 'Save file too large')
     const full = safeJoin(this.dir(saveDir), rel)
     return this.locked(saveDir, async () => {
-      opts.guard?.()
+      await opts.guard?.()
       await this.validateWrite(saveDir, rel, data)
       let old: Buffer | null = null
       let oldMtime = 0
@@ -182,11 +182,11 @@ export class SaveStore {
    * Deletes a file, keeping it in History. With `base` (the version the deleting device last saw),
    * a save another device has changed since is left alone: the answer is `changed`.
    */
-  async remove(saveDir: string, name: string, reason: SaveReason = 'delete', base?: number, guard?: () => void): Promise<boolean | 'changed'> {
+  async remove(saveDir: string, name: string, reason: SaveReason = 'delete', base?: number, guard?: () => void | Promise<void>): Promise<boolean | 'changed'> {
     const rel = cleanRelPath(name)
     const full = safeJoin(this.dir(saveDir), rel)
     return this.locked(saveDir, async () => {
-      guard?.()
+      await guard?.()
       let old: Buffer
       try {
         old = await readFile(full)

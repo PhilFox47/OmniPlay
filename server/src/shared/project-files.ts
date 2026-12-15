@@ -45,3 +45,28 @@ export function projectPathAllowed(path: unknown, policy: ProjectFilesPolicy): p
   if (policy.firstrun && path === 'game/firstrun') return true
   return rootDataName(path) && (policy.rootFiles.includes(path) || policy.repeatedI && /^i{4,116}\.txt$/.test(path))
 }
+
+/** Recipe opt-in is explicit. DDLC has the built-in story-file policy. */
+export function projectPolicyFor(identity: { title?: string; saveDir?: string; recipeId?: string }, configured?: true | string[]): ProjectFilesPolicy | null {
+  const ddlc = /^doki doki literature club\b/i.test(identity.title ?? '') || /^ddlc(?:[-_ ]|$)/i.test(identity.saveDir ?? '') || /^(?:ddlc|doki-doki-literature-club)(?:-|$)/i.test(identity.recipeId ?? '')
+  if (configured !== true && !Array.isArray(configured) && !ddlc) return null
+  return storyFilesPolicy(Array.isArray(configured) ? configured : [])
+}
+
+export interface ProjectFilesConfig {
+  baseBuild: string
+  policy: ProjectFilesPolicy
+}
+
+export interface ProjectFilesBoot {
+  snapshot: ProjectFilesSnapshot
+  pending: { id: string; changes: ProjectFileChange[] } | null
+  lastCommit: string | null
+}
+
+export interface ProjectFilesPrepare {
+  baseBuild: string
+  id: string
+  expectedRevision: number
+  changes: ProjectFileChange[]
+}

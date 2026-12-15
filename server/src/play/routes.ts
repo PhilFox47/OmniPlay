@@ -11,6 +11,8 @@ import { HttpError, assertSlug, cleanRelPath, isSlug } from '../util/paths.js'
 import { ARTEMIS_STORAGE_FILE, HTML_STORAGE_FILES } from '../shared/html.js'
 import { parseArtemisSnapshot } from '../saves/artemis.js'
 import { usesSaveProfile } from '../saves/profiles.js'
+import { projectConfig } from '../games/project-files.js'
+import type { ProjectFilesConfig } from '../shared/project-files.js'
 import type { Services } from '../services.js'
 import type { OfflineManifest } from '../shared/api.js'
 import { parseGamePath, type GamePath } from './path.js'
@@ -47,6 +49,8 @@ export function createPlayRouter(s: Services): Router {
     const template = await engines.template(game.engine)
     // Blurred: no byte of the game's art leaves the server, so the build's presplash stays out.
     const presplash = content.blurs(game) ? null : await findPresplash(builds.dir(id, baseOf(game.build)))
+    const isolated = usesSaveProfile(cfg, game, db, accounts.current().id)
+    const project = cfg.demo ? null : await projectConfig(game, builds)
     const html = renderPage(template, {
       id,
       build: game.build,
@@ -58,7 +62,8 @@ export function createPlayRouter(s: Services): Router {
       presplash: presplash ?? `/engine/${game.engine}/${ENGINE_FILES.presplash}`,
       runtimeVersion,
       userId: accounts.current().id,
-      ...(usesSaveProfile(cfg, game, db, accounts.current().id) ? { saveProfile: s.saveStores.profile(accounts.current().id, game.id).profile.id } : {}),
+      ...(isolated ? { saveProfile: s.saveStores.profile(accounts.current().id, game.id).profile.id } : {}),
+      ...(project ? { projectFiles: isolated ? project : 'needs-profile' } : {}),
     })
     res.setHeader('Cache-Control', 'private, no-store')
     res.setHeader('Content-Security-Policy', frameAncestors)
@@ -320,6 +325,7 @@ export interface PageOptions {
   runtimeVersion: string
   userId?: number
   saveProfile?: string
+  projectFiles?: ProjectFilesConfig | 'needs-profile'
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -334,6 +340,7 @@ export function renderPage(template: string, o: PageOptions): string {
     build: o.build,
     saveDir: o.saveDir,
     ...(o.saveProfile ? { saveProfile: o.saveProfile } : {}),
+    ...(o.projectFiles ? { projectFiles: o.projectFiles } : {}),
     screen: o.screen,
     title: o.title,
     engineBase: `/engine/${o.engine}/`,

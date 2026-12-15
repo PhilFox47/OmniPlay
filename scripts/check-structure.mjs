@@ -59,7 +59,7 @@ const LARGER = {
 // Round-trip global archive names and domain-scoped MultiPersistent routing.
 // Absolute personal play time, stale corrections, account and content access, and unchanged recorded sessions.
 // Project file journal, bounded data paths, tombstones, conflict recovery and profile isolation.
-const TEST_LINES = 16705
+const TEST_LINES = 16707
 const TEST_ROOM = 100
 
 const problems = []

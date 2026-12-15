@@ -11,7 +11,8 @@ import { parseJson, type BuildOptions, type Db, type GameRow, type GameSource } 
 import { type EngineStore } from '../engines.js'
 import type { JobContext, JobManager } from '../jobs/manager.js'
 import type { Overlays } from '../games/mods.js'
-import { dirSize, exists } from '../util/fsx.js'
+import { dirSize, exists, sha1, sha256File } from '../util/fsx.js'
+import { projectPathAllowed, projectPolicyFor } from '../shared/project-files.js'
 import { HttpError, cleanRelPath, isSlug, safeJoin } from '../util/paths.js'
 import { extractWithBsdtar, openDir, openZip, readAll, sniffArchive, type ArchiveSource, type SourceEntry } from './archive.js'
 import { assemble, RangeStream } from './assemble.js'
@@ -216,19 +217,24 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
     } finally {
       await Promise.allSettled([assets.close(), zipPack.close()])
     }
+    const mutablePolicy = projectPolicyFor({ title: res.meta.title ?? match?.recipe.title, saveDir: match?.recipe.saveDir ?? res.meta.saveDir, recipeId: match?.recipe.id }, match?.recipe.build?.mutableFiles)
     const rootFiles = new Map<string, Buffer>()
+    const rootNames = new Set<string>()
     let rootBytes = 0
     for (const e of src.entries) {
       if (!e.path.startsWith(layout.root)) continue
       const rel = e.path.slice(layout.root.length)
       // Preserve game-owned character resources, never arbitrary PC executables or engine files.
-      if (!/^characters\/[a-zA-Z0-9_-]+\.chr$/.test(rel) || rootFiles.has(rel)) continue
+      if ((!/^characters\/[a-zA-Z0-9_-]+\.chr$/.test(rel) && !(mutablePolicy && rel !== 'game/firstrun' && projectPathAllowed(rel, mutablePolicy))) || rootFiles.has(rel)) continue
+      if (rootNames.has(rel.toLowerCase())) throw new Error('Personal project resource names collide')
+      rootNames.add(rel.toLowerCase())
       if (e.size > 8 << 20 || rootBytes + e.size > 32 << 20) throw new Error('Character resources exceed the supported size')
       const data = await readAll(await e.open(), 8 << 20)
       rootBytes += data.length
       rootFiles.set(rel, data)
     }
-    if (rootFiles.size) ctx.log(`Preserving ${rootFiles.size} character resources in the game root`)
+    if (rootFiles.size) ctx.log(`Preserving ${rootFiles.size} personal data resources in the game root`)
+    if (mutablePolicy) source.sha256 ??= await sha256File(archivePath)
     src.close()
     src = null
     await rm(join(staging, 'progressive_download.txt'), { force: true })
@@ -256,6 +262,7 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
       dir: staging,
       renpyZip: await engines.projectZip(engine, engineDir),
       rootFiles,
+      ...(mutablePolicy ? { rootPolicy: mutablePolicy } : {}),
       legacy,
       zipPack: { path: join(work, 'zip.pack'), index: zipPack.index },
       assets: assets.index,
@@ -286,6 +293,7 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
       streamed: asm.streamed,
       zipBytes: asm.zipBytes,
       mods: p.reapplyMods && existing ? await modsInfo(deps, existing.id) : null,
+      ...(mutablePolicy ? { projectPolicy: mutablePolicy, projectBase: sha1(JSON.stringify([source.sha256, engine, settings.exclude ?? [], [...extra].map(([name, data]) => [name, sha1(data)]).sort()])) } : {}),
     }
     await builds.writeInfo(staging, info)
     await mkdir(builds.gameDir(id), { recursive: true })

@@ -76,6 +76,8 @@ export interface Recipe {
     /** Files (globs relative to game/) left out of the build entirely. */
     exclude?: string[]
     patches?: RecipePatch[]
+    /** Opt in to personal story files, optionally with extra exact root data names. */
+    mutableFiles?: true | string[]
   }
   releases: RecipeRelease[]
   /** Index URL the recipe came from (for relative URLs). */

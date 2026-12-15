@@ -10,6 +10,7 @@ import type { PackIndex } from './pack.js'
 import { classify, type Placeholder, type ProgressiveRule } from './progressive.js'
 import { WEB_COMPAT, WEB_COMPAT_PATH, webSingletonSource } from './webcompat.js'
 import { readAll } from './archive.js'
+import { projectPathAllowed, type ProjectFilesPolicy } from '../shared/project-files.js'
 
 /** Already-compressed formats are stored; the rest is deflated. */
 export const STORED = /\.(png|jpe?g|webp|avif|gif|ogg|opus|mp3|webm|mp4|ogv|zip|rpa|rpyc|rpymc|rpyb|woff2?)$/i
@@ -29,6 +30,7 @@ export interface AssembleOptions {
   extra?: Map<string, Buffer>
   /** Validated game-owned resources relative to the project root, not game/. */
   rootFiles?: Map<string, Buffer>
+  rootPolicy?: ProjectFilesPolicy
   legacy?: boolean
   ctx: JobContext
 }
@@ -86,7 +88,7 @@ export async function assemble(o: AssembleOptions): Promise<AssembleResult> {
   // 1. Ren'Py's Python package (renpy/**, main.py), shared by all games of an engine.
   const engineNames = await copyZipEntries(o.renpyZip, zip)
   for (const [name, data] of o.rootFiles ?? []) {
-    if (!/^characters\/[a-zA-Z0-9_-]+\.chr$/.test(name) || engineNames.has(name)) throw new Error('Invalid character resource path')
+    if ((!/^characters\/[a-zA-Z0-9_-]+\.chr$/.test(name) && !(o.rootPolicy && name !== 'game/firstrun' && projectPathAllowed(name, o.rootPolicy))) || engineNames.has(name)) throw new Error('Invalid personal project resource path')
     zip.addBuffer(data, name)
   }
 
