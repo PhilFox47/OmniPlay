@@ -23,9 +23,13 @@ async function fixture(major, switchable = false) {
   const zip = new ZipFile()
   const add=(path,body)=>zip.addBuffer(Buffer.from(body),'Fixture/'+path)
   add('characters/sample.chr','original character resource')
-  add('game/python-packages/singleton.py', 'import sys\nclass SingleInstance:\n    def __init__(self, flavor_id=""):\n        self.initialized = False\n        import fcntl\n        fcntl.lockf(self.fp, fcntl.LOCK_EX | fcntl.LOCK_NB)\n    def __del__(self):\n        if not self.initialized:\n            return\n')
-  add('game/python-packages/singleton.pyo', 'obsolete bytecode that must not shadow the patched source')
-  add('game/00_desktop_lock.rpy', 'python early:\n    import singleton\n    instance = singleton.SingleInstance()\n    if instance.initialized:\n        raise Exception("Desktop lock must not be used in the browser")\n')
+  // The desktop lock probe is specific to the Python 2 compatibility layer.
+  // The cross-generation fixture must be portable without that legacy patch.
+  if (!switchable) {
+    add('game/python-packages/singleton.py', 'import sys\nclass SingleInstance:\n    def __init__(self, flavor_id=""):\n        self.initialized = False\n        import fcntl\n        fcntl.lockf(self.fp, fcntl.LOCK_EX | fcntl.LOCK_NB)\n    def __del__(self):\n        if not self.initialized:\n            return\n')
+    add('game/python-packages/singleton.pyo', 'obsolete bytecode that must not shadow the patched source')
+    add('game/00_desktop_lock.rpy', 'python early:\n    import singleton\n    instance = singleton.SingleInstance()\n    if instance.initialized:\n        raise Exception("Desktop lock must not be used in the browser")\n')
+  }
   add('game/options.rpy','define config.name = "'+title+'"\ndefine config.save_directory = "'+(switchable ? 'OmniPlay-Runtime-Switch' : 'OmniPlay-Legacy-'+major)+'"\ndefine config.screen_width = 640\ndefine config.screen_height = 360\n')
   if(switchable) add('game/script.rpy','default proof = 0\nlabel main_menu:\n    return\nlabel start:\n    "Runtime switch fixture."\n    $ renpy.pause(hard=True)\n    return\n')
   else add('game/script.rpy','init python:\n    import sys\n    assert sys.version_info[0] == 2\n    from sets import Set, ImmutableSet\n    assert Set([1, 2]) == Set([2, 1])\n    assert ImmutableSet([1, 2]) == ImmutableSet([2, 1])\n    legacy_value = sum(xrange(4))\n    print "OMNIPLAY_LEGACY_OK"\nlabel main_menu:\n    return\nlabel start:\n    "Python 2 fixture."\n    $ renpy.pause(hard=True)\n    return\n')
@@ -59,12 +63,20 @@ async function execute(page, code) {
 }
 async function open(game, switchable = false) {
   const page=await browser.newPage()
-  page.on('pageerror',e=>console.error('Legacy browser:',e.message))
-  page.on('console',m=>{if(m.type()==='error')console.error(m.text())})
+  const diagnostics=[]
+  const record=message=>{ diagnostics.push(message.slice(0,2000)); if(diagnostics.length>80) diagnostics.shift() }
+  page.on('pageerror',e=>{ record(e.message); console.error('Ren’Py browser:',e.message) })
+  page.on('console',m=>{ record(m.text()); if(m.type()==='error')console.error(m.text()) })
+  page.on('requestfailed',req=>record('Request failed: '+req.url()+' '+req.failure()?.errorText))
   await page.goto(new URL(game.playUrl,base).href,{timeout:60000})
   await page.waitForFunction(()=>typeof window.renpy_exec==='function'&&window.__renplayRuntime?.state.ready,{},{timeout:90000})
   if(switchable) {
-    assert.equal(await execute(page,'import sys\nresult = sys.version_info[0]'),game.engine.startsWith('7.')?2:3)
+    try {
+      assert.equal(await execute(page,'import sys\nresult = sys.version_info[0]'),game.engine.startsWith('7.')?2:3)
+    } catch (error) {
+      console.error('Runtime switch startup diagnostics for '+game.engine,diagnostics.join('\n'))
+      throw error
+    }
     return page
   }
   assert.deepEqual(await execute(page,'import sys, os\nresult = [sys.version_info[0], sum(xrange(4)), open(os.path.join(renpy.config.basedir, "characters", "sample.chr"), "rb").read()]'),[2,6,'original character resource'])
