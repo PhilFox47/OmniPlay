@@ -15,6 +15,7 @@ import { useAdultView } from '../lib/adult'
 import FavoriteButton from '../components/FavoriteButton'
 import GameTags from '../components/GameTags'
 import SaveGallery from '../components/SaveGallery'
+import SaveProfiles from '../components/SaveProfiles'
 import { BetaBadge, Confirm, Empty, Menu, MenuItem, Spinner, Switch, errorText, useToast } from '../lantern/ui'
 import { api, del, post } from '../lib/api'
 import type { Game } from '@shared/api'
@@ -181,6 +182,7 @@ export default function GamePage() {
         {renpy && tab === 'saves' && (
           <>
             {!installed && <p className="small muted" style={{ marginBottom: 16 }}>Install the game to load your saves.</p>}
+            {!staticDemo && !!game.engine && !!game.saveDir && <SaveProfiles key={game.id + ':' + game.engine} game={game} />}
             <SaveGallery game={game} />
           </>
         )}

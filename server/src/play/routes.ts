@@ -58,7 +58,7 @@ export function createPlayRouter(s: Services): Router {
       presplash: presplash ?? `/engine/${game.engine}/${ENGINE_FILES.presplash}`,
       runtimeVersion,
       userId: accounts.current().id,
-      ...(usesSaveProfile(cfg, game) ? { saveProfile: s.saveStores.profile(accounts.current().id, game.id).profile.id } : {}),
+      ...(usesSaveProfile(cfg, game, db, accounts.current().id) ? { saveProfile: s.saveStores.profile(accounts.current().id, game.id).profile.id } : {}),
     })
     res.setHeader('Cache-Control', 'private, no-store')
     res.setHeader('Content-Security-Policy', frameAncestors)

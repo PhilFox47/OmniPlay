@@ -5,8 +5,24 @@ import { isRenpy } from '../shared/family.js'
 import { HttpError } from '../util/paths.js'
 
 /** A separate install must never silently fall back to the legacy shared save folder. */
-export function usesSaveProfile(cfg: Config, game: GameRow): boolean {
-  return isRenpy(game) && !!game.engine && (!!game.separate_installation || !!cfg.saveIsolationPreview)
+export function usesSaveProfile(cfg: Config, game: GameRow, db: Db, user: number): boolean {
+  if (!isRenpy(game) || !game.engine || !/^[78]\./.test(game.engine)) return false
+  if (game.separate_installation || cfg.saveIsolationPreview) return true
+  const account = db.raw.prepare('SELECT created_at FROM users WHERE id = ? AND disabled = 0').get(user) as { created_at: string } | undefined
+  return !!account && !!game.installation_id && db.getSetting(activationKey(user, account.created_at, game.installation_id), false)
+}
+
+function activationKey(user: number, createdAt: string, installation: string): string {
+  return 'omniplay:save-isolation:' + user + ':' + createdAt + ':' + installation
+}
+
+export function activateSaveProfiles(db: Db, profile: SaveProfile): void {
+  db.setSetting(activationKey(profile.user_id, profile.user_created_at, profile.installation_id), true)
+}
+
+export function profilesFor(db: Db, user: number, game: GameRow): SaveProfile[] {
+  return db.raw.prepare('SELECT p.* FROM save_profiles p JOIN users u ON u.id = p.user_id AND u.created_at = p.user_created_at WHERE u.disabled = 0 AND p.user_id = ? AND p.installation_id = ? ORDER BY p.domain')
+    .all(user, game.installation_id ?? '') as unknown as SaveProfile[]
 }
 
 export interface SaveProfile {

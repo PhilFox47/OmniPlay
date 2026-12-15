@@ -356,14 +356,15 @@ export class SaveStore {
 
   // ---- export / import ----------------------------------------------------
 
-  async exportZip(saveDirs: string[], out: Writable, opts: { includeTokens?: boolean } = {}): Promise<void> {
+  async exportZip(saveDirs: string[], out: Writable, opts: { includeTokens?: boolean; names?: Record<string, string>; tokensStore?: SaveStore } = {}): Promise<void> {
     const zip = new yazl.ZipFile()
     zip.outputStream.pipe(out)
     for (const sd of saveDirs) {
       for (const f of await this.list(sd)) {
-        zip.addFile(safeJoin(this.dir(sd), f.name), `${sd}/${f.name}`, { mtime: new Date(f.mtimeMs) })
+        zip.addFile(safeJoin(this.dir(sd), f.name), `${opts.names?.[sd] ?? sd}/${f.name}`, { mtime: new Date(f.mtimeMs) })
       }
     }
+    if (opts.tokensStore) for (const f of await opts.tokensStore.list('tokens')) zip.addBuffer(await opts.tokensStore.read('tokens', f.name), `tokens/${f.name}`, { mtime: new Date(f.mtimeMs) })
     if (opts.includeTokens) {
       for (const t of await this.sharedFiles()) zip.addBuffer(t.data, t.name, { mtime: new Date(t.mtimeMs) })
     }

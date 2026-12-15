@@ -21,6 +21,7 @@ it('binds preview runtime routes to a profile and never accepts stale client wri
     db.insertGame({ id: 'b', title: 'B', save_dir: 'Shared', engine: '7.8.7' })
     await saveStores.of(1).write('Shared', 'persistent', Buffer.from('old'))
     const app = express()
+    app.use(express.json())
     app.use('/api', createSavesRouter({ db, content: new ContentMode(cfg, db), cfg, saveStores, accounts: { current: () => ({ id: 1 }) }, saves: saveStores.of(1) } as never))
     const a = saveStores.profile(1, 'a'), b = saveStores.profile(1, 'b')
     const url = '/api/saves/a/file?path=Shared/persistent'
@@ -51,6 +52,12 @@ it('binds preview runtime routes to a profile and never accepts stale client wri
     expect((await b.store.read(b.dir, 'persistent')).toString()).toBe('copy')
     expect((await saveStores.of(1).read('Shared', 'persistent')).toString()).toBe('old')
     expect((await a.store.read(a.dir, 'persistent')).toString()).toBe('new')
+    const inventory = await request(app).get('/api/saves/a/profile').expect(200)
+    expect(inventory.body).toMatchObject({ isolated: false, profiles: [{ domain: 'python2' }, { domain: 'python3' }] })
+    await request(app).post('/api/saves/a/profile/migrate').send({ profile: modern.profile.id, files: [] }).expect(200)
+    await request(app).get('/api/saves/a/profile').expect(200).expect(r => expect(r.body.isolated).toBe(true))
+    await put().expect(412)
+    await put(modern.profile.id).expect(200)
   } finally { db.close(); rmSync(root, { recursive: true, force: true }) }
 })
 

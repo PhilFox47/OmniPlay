@@ -51,7 +51,8 @@ const LARGER = {
 // Explicit duplicate installation matching regression.
 // 7 lines cover the opt-in environment and hidden-game migration routes.
 // Independent copies remain isolated with the preview off and are not implicit update targets.
-const TEST_LINES = 16431
+// Per-account migration activation and runtime switching with the preview disabled.
+const TEST_LINES = 16444
 const TEST_ROOM = 100
 
 const problems = []

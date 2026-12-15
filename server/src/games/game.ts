@@ -45,7 +45,7 @@ export async function toGame(game: GameRow, deps: GameParts): Promise<Game> {
   let latestSave: { file: string; label: string; name: string; ctime: number; runtime: number | undefined; screenshot: string | null; screenshotHash?: string | null } | null = null
   let latestFile: { name: string; mtimeMs: number; size: number } | null = null
   let saves = { count: 0, latest: 0 }
-  const active = usesSaveProfile(deps.cfg, row) ? deps.saveStores?.profile(deps.accounts.current().id, row.id) : null
+  const active = usesSaveProfile(deps.cfg, row, deps.db, deps.accounts.current().id) ? deps.saveStores?.profile(deps.accounts.current().id, row.id) : null
   const store = active?.store ?? deps.saves, dir = active?.dir ?? row.save_dir
   if (row.save_dir && row.family === 'artemis') {
     const snapshot = await deps.saves.stat(row.save_dir, ARTEMIS_STORAGE_FILE)

@@ -1,0 +1,84 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import type { Game, SaveProfilesResponse } from '@shared/api'
+import { bytes } from '@shared/format'
+import { api, post } from '../lib/api'
+import { Pill } from '../lantern/controls'
+import { Confirm, errorText, useToast } from '../lantern/ui'
+import { deviceHeaders } from '../lib/device'
+
+const runtime = (domain: string) => domain === 'python2' ? 'Ren’Py 7 / Python 2' : 'Ren’Py 8 / Python 3'
+
+export default function SaveProfiles({ game }: { game: Game }) {
+  const path = '/api/saves/' + game.id
+  const qc = useQueryClient(), toast = useToast()
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['save-profiles', game.id, game.engine],
+    queryFn: () => api<SaveProfilesResponse>(path + '/profile'),
+    retry: false,
+  })
+  const [chosen, setChosen] = useState<Record<string, string>>({})
+  const [confirm, setConfirm] = useState(false)
+  const [busy, setBusy] = useState(false)
+  if (isLoading) return <p className="small muted">Checking save profiles</p>
+  if (error || !data) return null
+  const current = data.profiles.find(p => p.current)
+  const files = data.files.filter(f => !!f.sha256 && !!f.format?.protocol && f.format.compatibility !== 'incompatible')
+  const selection = files.filter(f => chosen[f.name] === f.sha256).map(f => ({ name: f.name, sha256: f.sha256! }))
+  const canMigrate = !current?.files
+  const migrate = async () => {
+    setConfirm(false)
+    setBusy(true)
+    try {
+      await post(path + '/profile/migrate', { profile: data.profile, files: selection })
+      setChosen({})
+      for (const key of [['save-profiles', game.id], ['saves', game.id], ['game', game.id], ['games']]) void qc.invalidateQueries({ queryKey: key })
+      toast('Save profiles updated. Original files are kept.', 'success')
+    } catch (e) { toast(errorText(e), 'error') } finally { setBusy(false) }
+  }
+  const download = async (id: string) => {
+    try {
+      const res = await fetch(path + '/export?profile=' + encodeURIComponent(id) + '&tokens=1', { headers: deviceHeaders() })
+      if (!res.ok) throw new Error('Could not export this profile')
+      const url = URL.createObjectURL(await res.blob()), link = document.createElement('a')
+      link.href = url
+      link.download = game.id + '-' + id.slice(0, 8) + '-saves.zip'
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (e) { toast(errorText(e), 'error') }
+  }
+  return (
+    <details className="notice" style={{ display: 'block', marginBottom: 16 }} open={!data.isolated || undefined}>
+      <summary className="t">Save profiles</summary>
+      <div className="stack" style={{ gap: 12, marginTop: 12 }}>
+        <p className="small muted">{data.isolated ? 'Saves are isolated by installation, account and runtime.' : 'This game still uses its legacy save folder. Review the files below to switch to separate runtime profiles.'}</p>
+        {data.profiles.map(p => (
+          <div className="row wrap" key={p.id} style={{ gap: 8 }}>
+            <div className="grow">
+              <b>{runtime(p.domain)}</b>
+              <p className="xs muted">{p.current && data.isolated ? 'Active' : p.current ? 'Ready to activate' : 'Inactive'} · {p.slots} saves · {p.files} files</p>
+            </div>
+            <Pill size="sm" variant="q" onClick={() => void download(p.id)}>Export</Pill>
+          </div>
+        ))}
+        {(data.files.length > 0 || !data.isolated) && <>
+          <b>Legacy files</b>
+          <p className="small muted">Original files are never deleted. Select only files you know belong to this installation and runtime. An unknown format is not proof of compatibility.</p>
+          {data.candidates.length > 1 && <p className="small amber">Several games share this legacy folder. Check the origin of each file.</p>}
+          {data.files.map(f => {
+            const eligible = files.includes(f)
+            return <label className="row wrap" key={f.name} style={{ gap: 8 }}>
+              <input type="checkbox" disabled={!eligible || !canMigrate || busy} checked={eligible && chosen[f.name] === f.sha256} onChange={e => setChosen(old => ({ ...old, [f.name]: e.target.checked ? f.sha256! : '' }))} />
+              <span className="grow">{f.name}</span>
+              <span className="xs muted">{bytes(f.size)} · {f.format?.compatibility === 'incompatible' ? 'Incompatible' : eligible ? 'Unknown origin' : 'Archive only'}</span>
+            </label>
+          })}
+          {canMigrate ? <Pill variant="p" disabled={busy} onClick={() => setConfirm(true)}>{data.isolated ? 'Copy selected legacy files' : 'Activate save profiles'}</Pill> : <p className="small muted">This profile already contains files. Export or import saves from the save browser rather than replacing it.</p>}
+        </>}
+      </div>
+      <Confirm open={confirm} onClose={() => setConfirm(false)} title="Activate save profiles?" confirmLabel="Continue" onConfirm={migrate}>
+        Close the game on all devices first. {selection.length} selected files will be copied. All legacy files remain available in the original folder. Reopen the game after this change.
+      </Confirm>
+    </details>
+  )
+}

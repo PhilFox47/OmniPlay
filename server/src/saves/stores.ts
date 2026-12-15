@@ -6,7 +6,7 @@ import type { Db } from '../db.js'
 import { sha1 } from '../util/fsx.js'
 import { HttpError } from '../util/paths.js'
 import { folderKey } from './folders.js'
-import { resolveSaveProfile, type SaveProfile } from './profiles.js'
+import { activateSaveProfiles, profilesFor, resolveSaveProfile, type SaveProfile } from './profiles.js'
 import { inspectSaveFormat, SAVE_FILE_BYTES } from './savefile.js'
 import { migrateLegacyProfile, type MigrationSelection } from './migration.js'
 import { SaveStore, SHARED_DIRS, isSharedDir } from './store.js'
@@ -63,7 +63,28 @@ export class SaveStores {
    * Profile keys are internal and never interpreted as an original save directory.
    */
   profile(user: number, game: string): { profile: SaveProfile; store: SaveStore; dir: string; noteDir: string } {
-    const profile = resolveSaveProfile(this.db, user, game)
+    return this.profileStore(resolveSaveProfile(this.db, user, game))
+  }
+
+  profileById(user: number, game: string, id: string) {
+    const row = this.db.getGame(game)
+    const profile = row && profilesFor(this.db, user, row).find(p => p.id === id)
+    if (!profile) throw new HttpError(404, 'Save profile not found')
+    return this.profileStore(profile)
+  }
+
+  async listProfiles(user: number, game: string) {
+    const current = this.profile(user, game)
+    return Promise.all(profilesFor(this.db, user, this.db.getGame(game)!).map(async profile => {
+      const { store, dir } = this.profileStore(profile)
+      const files = await store.list(dir)
+      return { id: profile.id, domain: profile.domain, current: profile.id === current.profile.id, files: files.length, slots: files.filter(f => isSlot(f.name)).length }
+    }))
+  }
+
+  private profileStore(profile: SaveProfile): { profile: SaveProfile; store: SaveStore; dir: string; noteDir: string } {
+    const user = profile.user_id
+    if (!/^[a-f0-9]{32}$/.test(profile.id)) throw new HttpError(409, 'Invalid save profile identity')
     const root = join(this.folder(user), 'save-profiles', profile.id)
     const dir = 'data'
     const noteDir = '/profile/' + profile.id
@@ -104,23 +125,25 @@ export class SaveStores {
     })
   }
 
-  /** Internal, explicit migration. No live endpoint calls this until the profile lifecycle is wired. */
-  async migrateLegacy(user: number, gameId: string, selection: MigrationSelection) {
+  /** Explicit copy-only migration, optionally activating profiles for this account and installation. */
+  async migrateLegacy(user: number, gameId: string, selection: MigrationSelection, activate = false) {
     const target = this.profile(user, gameId)
     const source = this.of(user)
     const game = this.db.getGame(gameId)!
     if (selection.profile !== target.profile.id || !game.save_dir || isSharedDir(game.save_dir)) throw new HttpError(409, 'Choose the active profile and a legacy save folder')
     const dir = game.save_dir
-    return source.withFolder(dir, () => target.store.withFolder(target.dir, () =>
-      migrateLegacyProfile({
+    return source.withFolder(dir, () => target.store.withFolder(target.dir, async () => {
+      const result = await migrateLegacyProfile({
         db: this.db, accountRoot: this.folder(user), profile: target.profile, sourceDir: dir, selection,
         backupDir: this.cfg.backupDir ?? join(this.cfg.dataDir, 'backups', 'saves'),
         revalidate: () => {
           const current = resolveSaveProfile(this.db, user, gameId)
           if (current.id !== target.profile.id || this.db.getGame(gameId)?.save_dir !== dir) throw new HttpError(409, 'The installation or save profile changed')
         },
-      }),
-    ))
+      })
+      if (activate) activateSaveProfiles(this.db, target.profile)
+      return result
+    }))
   }
 
   /**

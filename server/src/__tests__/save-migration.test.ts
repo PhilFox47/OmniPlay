@@ -7,6 +7,7 @@ import { expect, it } from 'vitest'
 import { Db } from '../db.js'
 import { loadConfig } from '../config.js'
 import { SaveStores } from '../saves/stores.js'
+import { usesSaveProfile } from '../saves/profiles.js'
 
 const hash = (data: Buffer) => createHash('sha256').update(data).digest('hex')
 const persistent = (protocol: number) => deflateSync(Buffer.from([0x80, protocol, 0x4e, 0x2e]))
@@ -69,8 +70,13 @@ it('rejects stale approvals, unsupported formats and links without publishing pa
     const stage = join(f.stores.folder(1), 'save-profiles', '.migration-' + f.target.profile.id)
     mkdirSync(stage, { recursive: true })
     writeFileSync(join(stage, 'interrupted-copy'), 'partial')
-    await f.stores.migrateLegacy(1, 'a', corrected)
+    await f.stores.migrateLegacy(1, 'a', corrected, true)
     expect(await f.target.store.read('data', 'persistent')).toEqual(legacy)
+    const cfg = { ...loadConfig(), saveIsolationPreview: false }
+    expect(usesSaveProfile(cfg, f.db.getGame('a')!, f.db, 1)).toBe(true)
+    expect(usesSaveProfile(cfg, f.db.getGame('b')!, f.db, 1)).toBe(false)
+    f.db.updateGame('a', { engine: '8.5.3' })
+    expect(usesSaveProfile(cfg, f.db.getGame('a')!, f.db, 1)).toBe(true)
   } finally { f.close() }
 })
 

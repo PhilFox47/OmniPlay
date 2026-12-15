@@ -51,7 +51,7 @@ function gameSaves(s: Services): Router {
   }
 
   const scope = (g: GameRow) => {
-    if (usesSaveProfile(s.cfg, g)) return saveStores.profile(me(), g.id)
+    if (usesSaveProfile(s.cfg, g, db, me())) return saveStores.profile(me(), g.id)
     return { profile: null, store: s.saves, dir: g.save_dir, noteDir: g.save_dir }
   }
   const runtimeScope = (req: Request, g: GameRow) => {
@@ -73,21 +73,23 @@ function gameSaves(s: Services): Router {
     return { dir: active.dir, name, store: active.store, noteDir: active.noteDir }
   }
 
-  const checkLegacy = (g: GameRow) => {
-    if (db.allGames().some(other => folderKey(other.save_dir) === folderKey(g.save_dir) && content.hides(other))) throw new HttpError(404, 'Save folder not found')
+  const legacyVisible = (g: GameRow) => !db.allGames().some(other => folderKey(other.save_dir) === folderKey(g.save_dir) && content.hides(other))
+  const profileGame = (g: GameRow) => {
+    if (s.cfg.demo || !isRenpy(g) || !/^[78]\./.test(g.engine)) throw new HttpError(404, 'Save profiles are not available for this game')
+    return saveStores.profile(me(), g.id)
   }
   router.get('/:id/profile', async (req, res) => {
-    const g = game(req), active = scope(g)
-    if (!active.profile) throw new HttpError(404, 'Save profile preview is not enabled')
-    checkLegacy(g)
-    res.json({ profile: active.profile.id, domain: active.profile.domain, ...await saveStores.inspectLegacy(me(), g.id) })
+    const g = game(req), target = profileGame(g)
+    const inventory = legacyVisible(g) ? await saveStores.inspectLegacy(me(), g.id) : { candidates: [], files: [] }
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ profile: target.profile.id, domain: target.profile.domain, isolated: !!scope(g).profile,
+      profiles: await saveStores.listProfiles(me(), g.id), ...inventory })
   })
   router.post('/:id/profile/migrate', async (req, res) => {
-    const g = game(req), active = scope(g)
-    if (!active.profile) throw new HttpError(404, 'Save profile preview is not enabled')
-    checkLegacy(g)
+    const g = game(req), active = profileGame(g)
+    if (!legacyVisible(g)) throw new HttpError(404, 'Save folder not found')
     if (req.body?.profile !== active.profile.id || !Array.isArray(req.body?.files) || req.body.files.some((f: unknown) => !f || typeof f !== 'object' || typeof (f as { name?: unknown }).name !== 'string' || typeof (f as { sha256?: unknown }).sha256 !== 'string')) throw new HttpError(400, 'Choose a profile and files to migrate')
-    const result = await saveStores.migrateLegacy(me(), g.id, { profile: active.profile.id, files: req.body.files })
+    const result = await saveStores.migrateLegacy(me(), g.id, { profile: active.profile.id, files: req.body.files }, true)
     res.json({ profile: result.profile, imported: result.selected.length, archived: result.archived.length })
   })
 
@@ -368,8 +370,8 @@ function gameSaves(s: Services): Router {
     const dir = requireSaveDir(g)
     res.attachment(`${g.id}-saves-${new Date().toISOString().slice(0, 10)}.zip`)
     res.type('application/zip')
-    const active = scope(g)
-    if (active.profile) await active.store.exportZip([active.dir], res)
+    const active = typeof req.query['profile'] === 'string' ? saveStores.profileById(me(), g.id, req.query['profile']) : scope(g)
+    if (active.profile) await active.store.exportZip([active.dir], res, { names: { [active.dir]: dir }, tokensStore: req.query['tokens'] === '1' ? s.saves : undefined })
     else await s.saves.exportZip([dir], res, { includeTokens: req.query['tokens'] === '1' })
   })
 
