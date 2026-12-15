@@ -182,6 +182,13 @@ export const ENV_VARS: readonly EnvVar[] = [
     description: 'Your recipes: a folder of recipe files in the catalog’s format, read as one more catalog. A recipe here takes the place of a catalog recipe with the same id.',
   },
   {
+    name: 'OMNIPLAY_SAVE_ISOLATION_PREVIEW',
+    group: 'Images and saves',
+    kind: 'choice',
+    fallback: '',
+    description: 'Set to `1` to enable experimental save profiles in a separate test library. Never enable on your production library. The preview is off by default and unavailable in the demo.',
+  },
+  {
     name: 'RENPLAY_SAVE_HISTORY',
     group: 'Images and saves',
     kind: 'number',

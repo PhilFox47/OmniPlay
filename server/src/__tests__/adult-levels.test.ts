@@ -287,6 +287,7 @@ describe('the levels on every route', () => {
     ['POST /imports', 'tool'], ['POST /uploads', 'person'], ['GET /uploads/:id', 'person'], ['PUT /uploads/:id', 'person'],
     ['POST /uploads/:id/complete', 'person'], ['DELETE /uploads/:id', 'person'], ['GET /catalog', 'list'], ['POST /catalog/refresh', 'list'],
     // A person's saves of one game (the matrix below calls each under /api/saves/adult).
+    ['GET /:id/profile', 'game'], ['POST /:id/profile/migrate', 'game'],
     ['GET /:id/boot', 'game'], ['GET /:id/raw', 'game'], ['PUT /:id/file', 'game'], ['DELETE /:id/file', 'game'], ['POST /:id/save-dir', 'game'],
     ['GET /:id', 'game'], ['POST /:id/sync', 'game'], ['POST /:id/sync/download', 'game'], ['PUT /:id/meta', 'game'], ['GET /:id/screenshot', 'game'],
     ['GET /:id/download', 'game'], ['DELETE /:id/slot', 'game'], ['GET /:id/export', 'game'], ['POST /:id/import', 'game'], ['POST /:id/copy', 'game'],
@@ -463,6 +464,7 @@ describe('the levels on every route', () => {
       ['get', '/api/saves/adult/screenshot?file=1-1.save'], ['get', '/api/saves/adult/download?file=1-1.save'],
       ['delete', '/api/saves/adult/slot?file=1-1.save'], ['get', '/api/saves/adult/export'],
       ['post', '/api/saves/adult/import'], ['post', '/api/saves/adult/copy', { target: 'safe', file: '1-1.save' }],
+      ['get', '/api/saves/adult/profile'], ['post', '/api/saves/adult/profile/migrate', {}],
       ['get', '/api/saves/adult/history'], ['post', '/api/saves/adult/history/restore', { id: 'none' }],
       ['post', '/api/saves/adult/sync'], ['post', '/api/saves/adult/sync/download', { code: 'ABCDE-12345' }],
       ['put', '/api/saves/adult/meta?file=1-1.save', { title: 'x' }],

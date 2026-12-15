@@ -6,6 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { chromium } from '../../server/node_modules/playwright/index.mjs'
 const { ZipFile } = createRequire(new URL('../../server/package.json', import.meta.url))('yazl')
 const image = process.argv[2] || 'omniplay:verify'
+const preview = process.argv.includes('--save-profile-preview')
 const name = 'omni-legacy-' + process.pid
 const volumes = [name+'-data', name+'-games']
 const mounts = ['-v',volumes[0]+':/data','-v',volumes[1]+':/games']
@@ -69,7 +70,7 @@ async function open(game) {
 try {
   for(const volume of volumes) docker('volume','create',volume)
   docker('run','--rm','--user','0:0',...mounts,'--entrypoint','sh',image,'-c','chown 1000:1000 /data /games')
-  docker('run','-d','--name',name,'--read-only','--tmpfs','/tmp:rw,mode=1777','-p','127.0.0.1::8080',...mounts,'-e','RENPLAY_AUTH=off','-e','RENPLAY_CATALOG_URLS=http://127.0.0.1:9/catalog','-e','RENPLAY_ENGINES_URL=http://127.0.0.1:9/engines',image)
+  docker('run','-d','--name',name,'--read-only','--tmpfs','/tmp:rw,mode=1777','-p','127.0.0.1::8080',...mounts,'-e','RENPLAY_AUTH=off','-e','RENPLAY_CATALOG_URLS=http://127.0.0.1:9/catalog','-e','RENPLAY_ENGINES_URL=http://127.0.0.1:9/engines',...(preview ? ['-e','OMNIPLAY_SAVE_ISOLATION_PREVIEW=1','-e','RENPLAY_KEEP_DOWNLOADS=true'] : []),image)
   base='http://127.0.0.1:'+docker('port',name,'8080/tcp').split(':').pop()
   let online=false
   for(let i=0;i<90;i++){try{online=(await fetch(base+'/api/games')).ok;if(online)break}catch{}await sleep(1000)}
@@ -83,6 +84,27 @@ try {
   const second=await open(seven)
   assert.equal(await execute(second,'result = renpy.can_load("legacy-proof")'),true)
   await second.context().close()
+  if(preview) {
+    const job=await api('/api/imports','POST',{source:{kind:'archive',path:seven.source.archive},separate:true})
+    let copy
+    for(let i=0;i<180;i++){
+      const entry=(await api('/api/jobs')).jobs.find(j=>j.id===job.jobId)
+      if(entry && ['failed','error','cancelled'].includes(entry.status)) throw Error(JSON.stringify(entry))
+      copy=(await api('/api/games')).games.find(g=>g.id!==seven.id && g.status==='installed' && g.engine==='7.8.7' && g.playUrl)
+      if(copy) break
+      await sleep(1000)
+    }
+    assert.ok(copy,'Separate installation did not complete')
+    const third=await open(copy)
+    assert.equal(await execute(third,'result = renpy.can_load("legacy-proof")'),false)
+    assert.equal(await execute(third,'renpy.take_screenshot()\nrenpy.save("copy-proof")\nresult = renpy.can_load("copy-proof")'),true)
+    assert.equal(await third.evaluate(()=>window.__renplayRuntime.flush(10000)),true)
+    await third.context().close()
+    const original=await open(seven)
+    assert.equal(await execute(original,'result = renpy.can_load("legacy-proof") and not renpy.can_load("copy-proof")'),true)
+    await original.context().close()
+    console.log('Separate installations have isolated native saves across browser contexts.')
+  }
   const six=await fixture(6)
   const old=await open(six)
   await old.context().close()

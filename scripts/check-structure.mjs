@@ -49,7 +49,8 @@ const LARGER = {
 // Verified copy-only migration, explicit selection, retained history and retry safety.
 // Preview API identity checks, cross-profile rejection and browser queue isolation.
 // Explicit duplicate installation matching regression.
-const TEST_LINES = 16412
+// 7 lines cover the opt-in environment and hidden-game migration routes.
+const TEST_LINES = 16419
 const TEST_ROOM = 100
 
 const problems = []

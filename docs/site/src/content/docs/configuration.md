@@ -230,6 +230,20 @@ Images converted in parallel during an install. `0` picks the CPU count.
 
 </div>
 
+<div class="config-entry" id="omniplay-save-isolation-preview">
+
+**`OMNIPLAY_SAVE_ISOLATION_PREVIEW`**
+
+<div class="config-default">
+
+Default: empty
+
+</div>
+
+Set to `1` to enable experimental save profiles in a separate test library. Never enable on your production library. The preview is off by default and unavailable in the demo.
+
+</div>
+
 <div class="config-entry" id="renplay-save-history">
 
 **`RENPLAY_SAVE_HISTORY`**

@@ -257,7 +257,7 @@ export function loadConfig(): Config {
     imageQuality: int('RENPLAY_IMAGE_QUALITY'),
     imageConcurrency: int('RENPLAY_IMAGE_CONCURRENCY'),
     saveHistoryVersions: int('RENPLAY_SAVE_HISTORY'),
-    saveIsolationPreview: process.env['OMNIPLAY_SAVE_ISOLATION_PREVIEW'] === '1' && !bool('RENPLAY_DEMO'),
+    saveIsolationPreview: text('OMNIPLAY_SAVE_ISOLATION_PREVIEW') === '1' && !bool('RENPLAY_DEMO'),
     backupDir: (() => {
       const raw = text('RENPLAY_BACKUP_DIR')
       if (raw.toLowerCase() === 'off') return null

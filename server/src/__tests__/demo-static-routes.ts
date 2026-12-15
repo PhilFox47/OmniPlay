@@ -26,7 +26,7 @@ export const DEMO_ROUTES = {
     'GET /^\\/g\\//', 'GET /g/:id/:build/,/g/:id/:build/index.html', 'GET /renplay/runtime.js', 'GET /art/:file',
   ],
   hidden: [
-    'GET /api/games/:id/offline', 'GET /games/:id/art', 'PUT /games/:id/art', 'DELETE /games/:id/art', 'GET /saves-export', 'GET /:id/export',
+    'GET /:id/profile', 'GET /api/games/:id/offline', 'GET /games/:id/art', 'PUT /games/:id/art', 'DELETE /games/:id/art', 'GET /saves-export', 'GET /:id/export',
     'GET /avatars/:file', 'GET /api/auth/check', 'GET /keepalive', 'POST /auth/logout', 'POST /auth/switch', 'GET /auth/switch',
     'GET /auth/oidc/start', 'GET /auth/oidc/callback', 'POST /auth/login', 'POST /auth/setup', 'POST /auth/setup/verify', 'GET /',
   ],
@@ -36,7 +36,7 @@ export const DEMO_ROUTES = {
     'DELETE /me/sessions/:id', 'DELETE /me/tokens/:id', 'DELETE /system/storage/saves/:folder', 'DELETE /uploads/:id', 'DELETE /users/:id', 'GET /archives', 'GET /games/:id/files',
     'GET /games/:id/files/raw', 'GET /games/:id/recipe', 'GET /jobs', 'GET /jobs/:id/log', 'GET /me/identities', 'GET /me/sessions', 'GET /me/tokens',
     'GET /metrics', 'GET /system', 'GET /system/backups', 'GET /system/backups/:name', 'GET /system/storage', 'GET /uploads/:id', 'GET /users',
-    'GET /users/:id/saves/export', 'POST /', 'POST /:id/copy', 'POST /:id/import', 'POST /:id/save-dir', 'POST /:id/sync', 'POST /:id/sync/download', 'POST /archives/hash',
+    'POST /:id/profile/migrate', 'GET /users/:id/saves/export', 'POST /', 'POST /:id/copy', 'POST /:id/import', 'POST /:id/save-dir', 'POST /:id/sync', 'POST /:id/sync/download', 'POST /archives/hash',
     'POST /archives/inspect', 'POST /catalog/refresh', 'POST /games/:id/art/upload', 'POST /games/:id/files/apply', 'POST /games/:id/files/reset',
     'POST /games/:id/files/revert', 'POST /games/:id/files/upload', 'POST /games/:id/reinstall', 'POST /games/:id/safe',
     'POST /games/:id/update-not-now', 'POST /games/:id/walkthroughs', 'POST /imports', 'POST /jobs/:id/cancel', 'POST /jobs/:id/move',
