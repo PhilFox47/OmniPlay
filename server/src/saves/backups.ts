@@ -27,7 +27,7 @@ const MARGIN = 64 << 20
 class NoRoom extends Error {}
 
 /**
- * Daily backups: everyone's saves (not their history) and a consistent copy of the library database.
+ * Daily backups: everyone's saves, their history and a consistent copy of the library database.
  * A server that sleeps when idle catches up the next time it runs. Saves are only read, never changed.
  */
 export class SaveBackups {

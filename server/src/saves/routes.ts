@@ -374,6 +374,12 @@ function gameSaves(s: Services): Router {
     const dir = requireSaveDir(g)
     res.attachment(`${g.id}-saves-${new Date().toISOString().slice(0, 10)}.zip`)
     res.type('application/zip')
+    if (req.query['recovery'] === '1') {
+      profileGame(g)
+      if (!legacyVisible(g) || typeof req.query['profile'] !== 'string') throw new HttpError(404, 'Save profile not found')
+      await saveStores.exportRecovery(me(), g.id, req.query['profile'], res)
+      return
+    }
     if (req.query['legacy'] === '1') {
       profileGame(g)
       if (!legacyVisible(g)) throw new HttpError(404, 'Save folder not found')

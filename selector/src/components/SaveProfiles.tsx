@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Game, SaveProfilesResponse } from '@shared/api'
 import { bytes } from '@shared/format'
 import { api, post } from '../lib/api'
@@ -20,6 +20,8 @@ export default function SaveProfiles({ game }: { game: Game }) {
   const [chosen, setChosen] = useState<Record<string, string>>({})
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
+  const importRef = useRef<HTMLInputElement>(null)
+  const importProfile = useRef<string | null>(null)
   if (isLoading) return <p className="small muted">Checking save profiles</p>
   if (error || !data) return null
   const current = data.profiles.find(p => p.current)
@@ -37,13 +39,30 @@ export default function SaveProfiles({ game }: { game: Game }) {
       toast('Save profiles updated. Original files are kept.', 'success')
     } catch (e) { toast(errorText(e), 'error') } finally { setBusy(false) }
   }
-  const download = async (id: string | null) => {
+  const upload = async (selected: FileList | null) => {
+    const id = importProfile.current
+    if (!selected?.length || !id) return
+    setBusy(true)
     try {
-      const res = await fetch(path + '/export?' + (id ? 'profile=' + encodeURIComponent(id) : 'legacy=1'), { headers: deviceHeaders() })
+      const body = new FormData()
+      for (const file of Array.from(selected)) body.append('files', file, file.name)
+      const res = await fetch(path + '/import?profile=' + encodeURIComponent(id), { method: 'POST', headers: deviceHeaders(), body })
+      const report = await res.json()
+      if (!res.ok) throw new Error(report.error || 'Import failed')
+      toast('Imported ' + report.imported.length + ' files' + (report.skipped.length ? '. Skipped ' + report.skipped.length + ': ' + report.skipped.map((f: { reason: string }) => f.reason).join('. ') : ''), report.imported.length ? 'success' : 'error')
+      for (const key of [['save-profiles', game.id], ['saves', game.id], ['game', game.id], ['games']]) void qc.invalidateQueries({ queryKey: key })
+    } catch (e) { toast(errorText(e), 'error') } finally {
+      if (importRef.current) importRef.current.value = ''
+      setBusy(false)
+    }
+  }
+  const download = async (id: string | null, recovery = false) => {
+    try {
+      const res = await fetch(path + '/export?' + (id ? 'profile=' + encodeURIComponent(id) + (recovery ? '&recovery=1' : '') : 'legacy=1'), { headers: deviceHeaders() })
       if (!res.ok) throw new Error('Could not export this profile')
       const url = URL.createObjectURL(await res.blob()), link = document.createElement('a')
       link.href = url
-      link.download = game.id + '-' + (id ? id.slice(0, 8) : 'legacy') + '-saves.zip'
+      link.download = game.id + '-' + (id ? id.slice(0, 8) : 'legacy') + (recovery ? '-recovery.zip' : '-saves.zip')
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch (e) { toast(errorText(e), 'error') }
@@ -52,6 +71,7 @@ export default function SaveProfiles({ game }: { game: Game }) {
     <details className="notice" style={{ display: 'block', marginBottom: 16 }} open={!data.isolated || undefined}>
       <summary className="t">Save profiles</summary>
       <div className="stack" style={{ gap: 12, marginTop: 12 }}>
+        <input ref={importRef} type="file" multiple className="hidden" onChange={e => void upload(e.target.files)} />
         <p className="small muted">{data.isolated ? 'Saves are isolated by installation, account and runtime.' : 'This game still uses its legacy save folder. Review the files below to switch to separate runtime profiles.'}</p>
         {data.profiles.map(p => (
           <div className="row wrap" key={p.id} style={{ gap: 8 }}>
@@ -59,7 +79,9 @@ export default function SaveProfiles({ game }: { game: Game }) {
               <b>{runtime(p.domain)}</b>
               <p className="xs muted">{p.current && data.isolated ? 'Active' : p.current ? 'Ready to activate' : 'Inactive'} · {p.slots} saves · {p.files} files</p>
             </div>
+            <Pill size="sm" variant="q" disabled={busy} onClick={() => { importProfile.current = p.id; importRef.current?.click() }}>Import</Pill>
             <Pill size="sm" variant="q" onClick={() => void download(p.id)}>Export</Pill>
+            <Pill size="sm" variant="q" onClick={() => void download(p.id, true)}>Recovery ZIP</Pill>
           </div>
         ))}
         {(data.files.length > 0 || !data.isolated) && <>

@@ -3,7 +3,10 @@ import { readdir, readFile, lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Config } from '../config.js'
 import type { Db } from '../db.js'
-import { sha1, writeFileAtomic } from '../util/fsx.js'
+import { sha1, walkFiles, writeFileAtomic } from '../util/fsx.js'
+import { pipeline } from 'node:stream/promises'
+import type { Writable } from 'node:stream'
+import yazl from 'yazl'
 import { HttpError } from '../util/paths.js'
 import { folderKey } from './folders.js'
 import { activateSaveProfiles, profileActivationRecorded, profilesFor, resolveSaveProfile, type SaveProfile } from './profiles.js'
@@ -71,6 +74,23 @@ export class SaveStores {
     const profile = row && profilesFor(this.db, user, row).find(p => p.id === id)
     if (!profile) throw new HttpError(404, 'Save profile not found')
     return this.profileStore(profile)
+  }
+
+  /** A recovery bundle contains the owned profile, its history and the preserved legacy archive.
+   * It is deliberately distinct from a desktop save zip and not automatically imported.
+   */
+  async exportRecovery(user: number, game: string, id: string, out: Writable) {
+    const { profile, noteDir } = this.profileById(user, game, id)
+    const root = join(this.folder(user), 'save-profiles', profile.id)
+    const zip = new yazl.ZipFile()
+    const notes = this.db.raw.prepare('SELECT * FROM save_meta WHERE user_id = ? AND save_dir = ?').all(user, noteDir)
+    const parked = this.db.raw.prepare('SELECT * FROM save_meta_parked WHERE user_id = ? AND save_dir = ?').all(user, noteDir)
+    const files = await walkFiles(root)
+    for (const file of files) zip.addFile(file.full, 'profile/' + file.rel, { mtime: new Date(file.mtimeMs) })
+    zip.addBuffer(Buffer.from(JSON.stringify({ format: 1, profile, notes, parked }, null, 2)), 'profile-metadata.json')
+    const done = pipeline(zip.outputStream, out)
+    zip.end()
+    await done
   }
 
   async listProfiles(user: number, game: string) {

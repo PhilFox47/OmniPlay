@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Add direct imports into selected runtime profiles, recovery ZIP exports and a backup restoration round-trip test.
+
 - Default new Ren’Py installations to isolated profiles. Allow a previously populated profile to be activated without replacing it. Export legacy files and preserve legacy history in daily backups. Report refused loads without swallowing Ren’Py control-flow exceptions.
 
 - Route per-game imports, exports, explicit copies and Sync codes to the selected runtime profile. Keep signing tokens account-scoped and reject known incompatible slots. Preserve selected legacy notes and pins during activation.

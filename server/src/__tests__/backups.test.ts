@@ -1,6 +1,6 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import request from 'supertest'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -8,6 +8,7 @@ import { createApp, type App } from '../app.js'
 import { loadConfig } from '../config.js'
 import { Db } from '../db.js'
 import { SaveBackups } from '../saves/backups.js'
+import { SaveStores } from '../saves/stores.js'
 import { SAVES_ZIP } from '../saves/savefile.js'
 import { readZipEntries } from '../util/zip.js'
 
@@ -260,4 +261,56 @@ describe('save backups on a small disk', () => {
       s.stop()
     }
   })
+})
+
+it('restores isolated profile identities, saves, notes and both kinds of history from a backup and its library copy', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'omniplay-profile-restore-'))
+  const cfg = { ...loadConfig(), dataDir: join(root, 'data'), backupDir: join(root, 'backup') }
+  const db = Db.open(cfg.dataDir)
+  let restored: Db | undefined
+  try {
+    db.insertGame({ id: 'a', title: 'A', save_dir: 'Shared', engine: '7.8.7', isolated_saves: 1 })
+    const stores = new SaveStores(cfg, db)
+    const profile = stores.profile(1, 'a')
+    await profile.store.write(profile.dir, '1-1.save', Buffer.from('old'))
+    await profile.store.write(profile.dir, '1-1.save', Buffer.from('new'))
+    stores.setNote(1, profile.noteDir, '1-1.save', { title: 'Named', note: 'Keep', pinned_at: '2026-01-01' }, '')
+    await stores.of(1).write('Shared', 'persistent', Buffer.from('legacy old'))
+    await stores.of(1).write('Shared', 'persistent', Buffer.from('legacy new'))
+    db.updateGame('a', { engine: '8.5.3' })
+    const modern = stores.profile(1, 'a')
+    await modern.store.write(modern.dir, 'persistent', Buffer.from('modern'))
+    const backups = new SaveBackups(cfg, db, stores)
+    const name = await backups.run()
+    const info = await backups.info()
+    const files = await readZipEntries(join(cfg.backupDir, name), () => true, SAVES_ZIP)
+    const target = join(root, 'restored')
+    mkdirSync(target, { recursive: true })
+    copyFileSync(info.library!.path, join(target, 'library.db'))
+    for (const [path, data] of files) {
+      let rel: string | undefined
+      if (path.startsWith('1-owner/')) rel = 'users/1/saves/' + path.slice('1-owner/'.length)
+      else if (path.startsWith('save-profiles/1/')) rel = 'users/1/save-profiles/' + path.slice('save-profiles/1/'.length)
+      else if (path.startsWith('legacy-history/1/')) rel = 'users/1/save-history/' + path.slice('legacy-history/1/'.length)
+      if (!rel) continue
+      const dest = join(target, rel)
+      mkdirSync(dirname(dest), { recursive: true })
+      writeFileSync(dest, data)
+    }
+    restored = Db.open(target)
+    const recovered = new SaveStores({ ...cfg, dataDir: target }, restored)
+    expect(recovered.profile(1, 'a').profile.id).toBe(modern.profile.id)
+    expect((await recovered.profile(1, 'a').store.read('data', 'persistent')).toString()).toBe('modern')
+    restored.updateGame('a', { engine: '7.8.7' })
+    const legacy = recovered.profile(1, 'a')
+    expect(legacy.profile.id).toBe(profile.profile.id)
+    expect((await legacy.store.read(legacy.dir, '1-1.save')).toString()).toBe('new')
+    expect(recovered.note(1, legacy.noteDir, '1-1.save')).toMatchObject({ title: 'Named', note: 'Keep', pinned_at: '2026-01-01' })
+    const history = await legacy.store.history(legacy.dir, '1-1.save')
+    expect(history).toHaveLength(1)
+    await legacy.store.restoreVersion(legacy.dir, history[0]!.id)
+    expect((await legacy.store.read(legacy.dir, '1-1.save')).toString()).toBe('old')
+    expect((await recovered.of(1).read('Shared', 'persistent')).toString()).toBe('legacy new')
+    expect(await recovered.of(1).history('Shared', 'persistent')).toHaveLength(1)
+  } finally { restored?.close(); db.close(); rmSync(root, { recursive: true, force: true }) }
 })

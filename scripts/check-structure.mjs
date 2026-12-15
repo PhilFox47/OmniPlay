@@ -54,7 +54,8 @@ const LARGER = {
 // Per-account migration activation and runtime switching with the preview disabled.
 // Profile-aware import and cross-store copy tests.
 // Default profile activation, existing profile adoption, safe loads, account copying and logical sync addresses.
-const TEST_LINES = 16487
+// Reconstruct both runtime profiles and history from an actual backup and its library database.
+const TEST_LINES = 16540
 const TEST_ROOM = 100
 
 const problems = []
