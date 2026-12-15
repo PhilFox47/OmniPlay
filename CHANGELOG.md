@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Install DDLC mods as independent games from an original PC ZIP and a mod archive. Compose classic overlays or asset inheritance before building, retain source dependencies, and isolate saves, personal files and MultiPersistent. Reinstall and update each mod independently.
+
 - Manage personal story files on the game page and in the running player. Browse, download, edit, upload, rename, delete and restore allowed files without changing the shared installation. Keep revisions and conflict recovery copies.
 
 - Keep personal story files and deletions across Ren’Py sessions and devices for supported games. Use isolated save profiles, bounded overlays, checkpoint revisions and recovery history without modifying installed game archives.

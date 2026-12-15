@@ -9,6 +9,8 @@ import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
 import { openZip, type SourceEntry } from '../pipeline/archive.js'
 import { detectLayout } from '../pipeline/project.js'
+import { combineDdlc, ddlcBaseRoot } from '../pipeline/conversion.js'
+import type { ArchiveSource } from '../pipeline/archive.js'
 import { readRpaIndex, splitRpa, streamRpaFile } from '../pipeline/rpa.js'
 
 /** Minimal protocol-2 pickle writer for {str: [(int, int, bytes)]}. */
@@ -187,3 +189,70 @@ describe('RPA streaming split', () => {
   })
 })
 
+
+describe('DDLC total conversion archive composition', () => {
+  function source(files: Record<string, Buffer>): ArchiveSource {
+    return { kind: 'zip', close() {}, entries: Object.entries(files).map(([path, data]) => ({
+      path, size: data.length, seekable: true, open: async range => Readable.from([range ? data.subarray(range.start, range.end) : data]),
+    })) }
+  }
+  const bytes = (value: string) => Buffer.from(value)
+  const base = () => source({
+    'Original/renpy/__init__.py': bytes('version = 6'),
+    'Original/renpy/vc_version.py': bytes('version = "6.99.12"'),
+    'Original/lib/windows-i686/python27.dll': bytes('engine marker'),
+    'Original/characters/monika.chr': bytes('original'),
+    'Original/characters/sayori.chr': bytes('original'),
+    'Original/characters/natsuki.chr': bytes('original'),
+    'Original/characters/yuri.chr': bytes('original'),
+    'Original/game/audio.rpa': buildRpa({'audio/a.ogg':bytes('audio')}),
+    'Original/game/fonts.rpa': buildRpa({'font.ttf':bytes('font')}),
+    'Original/game/images.rpa': buildRpa({'images/a.png':bytes('image')}),
+    'Original/game/scripts.rpa': buildRpa({'script.rpyc':bytes('old script'), 'options.rpyc':bytes('old options')}),
+    'Original/game/firstrun': bytes('old state'),
+    'Original/game/saves/persistent': bytes('private'),
+    'Original/game/cache/build_info.json': bytes('{"name":"Original"}'),
+  })
+  it('replaces the original script archive with a wrapped flat mod and leaves both inputs untouched', async () => {
+    const original = base(), mod = source({'Mod/scripts.rpa': buildRpa({'script.rpy':bytes('label start:'), 'images/a.png':bytes('override')})})
+    expect(ddlcBaseRoot(original.entries)).toBe('Original/')
+    const combined = await combineDdlc(original, mod, 'auto')
+    expect(combined.strategy).toBe('overlay')
+    const paths = combined.source.entries.map(e => e.path)
+    expect(detectLayout(combined.source.entries)).toEqual({kind:'project',root:''})
+    expect(paths.filter(p => p === 'game/scripts.rpa')).toHaveLength(1)
+    expect(combined.source.entries.find(e=>e.path==='game/scripts.rpa')?.inherited).toBeUndefined()
+    expect(paths).toContain('game/audio.rpa')
+    expect(paths).toContain('characters/monika.chr')
+    expect(paths).not.toContain('game/firstrun')
+    expect(paths).not.toContain('game/saves/persistent')
+    expect(paths).not.toContain('game/cache/build_info.json')
+    expect(original.entries.some(e=>e.path==='Original/game/scripts.rpa')).toBe(true)
+    expect(mod.entries[0]!.path).toBe('Mod/scripts.rpa')
+  })
+  it('inherits assets but not original scripts or Python 2 runtime markers for a modern mod', async () => {
+    const mod = source({
+      'Modern/game/options.rpy':bytes('define config.name = "Modern"'),
+      'Modern/game/script.rpy':bytes('label start:'),
+      'Modern/renpy/vc_version.py':bytes('version = "8.5.3"'),
+      'Modern/lib/py3-windows-x86_64/python3.dll':bytes('engine marker'),
+      'Modern/characters/monika.chr':bytes('mod character'),
+    })
+    const combined = await combineDdlc(base(),mod,'auto')
+    expect(combined.strategy).toBe('assets')
+    const paths = combined.source.entries.map(e=>e.path)
+    expect(paths).not.toContain('game/scripts.rpa')
+    expect(paths).not.toContain('lib/windows-i686/python27.dll')
+    expect(paths).toContain('game/images.rpa')
+    expect(paths).toContain('lib/py3-windows-x86_64/python3.dll')
+    expect(combined.source.entries.find(e=>e.path==='characters/monika.chr')?.inherited).toBeUndefined()
+  })
+  it('filters a stale compiled counterpart in an explicitly additive overlay and rejects an invalid base', async () => {
+    const mod = source({'game/script.rpy':bytes('label start:')})
+    const combined = await combineDdlc(base(),mod,'overlay')
+    const scripts = combined.source.entries.find(e=>e.path==='game/scripts.rpa')!
+    expect([...scripts.omit!]).toEqual(['script.rpyc'])
+    await expect(combineDdlc(source({'game/script.rpy':bytes('label start:')}),mod,'auto')).rejects.toThrow('original DDLC')
+    await expect(combineDdlc(base(),source({'game/script.rpy':bytes('a'),'game/SCRIPT.RPY':bytes('b')}),'auto')).rejects.toThrow('case-colliding')
+  })
+})

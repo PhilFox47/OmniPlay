@@ -153,6 +153,7 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
       src = await openDir(join(work, 'raw'))
     } else throw new Error('Unsupported archive format (expected zip, 7z, rar or tar)')
     if (p.conversion) {
+      if (catalog.archiveHidden(source.archive, source.size)) throw new HttpError(404, 'Mod archive not found')
       const baseRel = cleanRelPath(p.conversion.baseArchive)
       if (baseRel === source.archive) throw new HttpError(400, 'Choose a different original DDLC archive')
       const basePath = safeJoin(cfg.archivesDir, baseRel)
@@ -163,7 +164,7 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
       if (previousConversion && baseSha256 !== previousConversion.baseSha256) throw new HttpError(409, 'The original archive has changed. Install a new mod copy or restore the original archive')
       source.sha256 = await sha256File(archivePath)
       const priorSource = target ? parseJson<GameSource>(target.source, {}) : undefined
-      if (priorSource?.archive === source.archive && priorSource.sha256 && priorSource.sha256 !== source.sha256) throw new HttpError(409, 'The mod archive changed. Upload the update under a new filename')
+      if (priorSource && priorSource.archive === source.archive && priorSource.sha256 && priorSource.sha256 !== source.sha256) throw new HttpError(409, 'The mod archive changed. Upload the update under a new filename')
       const base = await openZip(basePath)
       try {
         const combined = await combineDdlc(base, src, p.conversion.strategy)
@@ -283,6 +284,10 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
     // 6. Game id: the existing game, the recipe, or the title.
     const existing = existingGame(db, p.game, match?.recipe.id, saveDir, p.separate || (!!p.conversion && !p.game))
     if (p.game && !existing) throw new HttpError(404, `Game ${p.game} not found`)
+    if (!p.conversion && existing && !source.ddlcBase) {
+      const previous = parseJson<GameSource>(existing.source, {})
+      if (previous.archive !== source.archive && (previous.ddlcBase || /^Doki Doki Literature Club!?$/i.test(existing.title))) throw new HttpError(409, 'Use Install as DDLC mod or install a separate copy. The original game is protected.')
+    }
     if (existing?.family === 'artemis') throw new HttpError(409, 'Cannot replace an Artemis game with Ren’Py')
     if (existing?.engine && existing.engine.split('.')[0] !== engine.split('.')[0] && !p.engine) throw new HttpError(409, 'Changing Python generations may make existing saves incompatible. Choose the engine explicitly in Reinstall.')
     const modTitle = p.conversion ? p.conversion.title || (meta.title && !/^Doki Doki Literature Club!?$/i.test(meta.title.trim()) ? meta.title : basename(archivePath).replace(/\.[^.]+$/, '')) : undefined

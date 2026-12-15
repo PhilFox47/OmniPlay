@@ -107,7 +107,7 @@ function Downloads() {
                   <b>Downloads are kept</b> after a game installs, so you can reinstall without downloading again. Files you copied into the folder yourself are never deleted by OmniPlay.
                 </>
               ) : (
-                <>Uploads through OmniPlay are deleted after a successful install. Files copied in stay here. Add a deleted download again to reinstall.</>
+                <>Uploads through OmniPlay are deleted after a successful install, except archives needed by mods and other retained sources. Files copied in stay here.</>
               )}
             </div>
             <Link className="link small" to="/settings" style={{ flex: 'none', alignSelf: 'center' }}>
@@ -180,7 +180,7 @@ function ArchiveRow({ archive: a, job, onInstall, onCopy, onMod }: { archive: Ar
           <span className="t">{a.name}</span>
           {version && <TagPill>{version}</TagPill>}
           {a.installedAs && <TagPill tone="green">Installed</TagPill>}
-          {info?.ddlcBase && <TagPill tone="vio">DDLC base</TagPill>}
+          {info?.ddlcBase && <TagPill tone="vio">DDLC base candidate</TagPill>}
           {a.neededByConversion && <TagPill>Used by mods</TagPill>}
           {updates && <TagPill tone="pink">Update for {updates}</TagPill>}
           {broken && <TagPill tone="red">{BROKEN}</TagPill>}
@@ -211,7 +211,7 @@ function ArchiveRow({ archive: a, job, onInstall, onCopy, onMod }: { archive: Ar
             {!blocked && canCopy && <Pill variant="s" size="sm" onClick={onCopy}>Install copy</Pill>}
             <ActionMenu trigger={(open) => <Pill size="sm" variant="q" icon={<MoreHorizontal />} onClick={open} aria-label={`Actions for ${a.name}`} />}>
               {(close) => <>
-                {!info?.ddlcBase && <MenuItem icon={<FileArchive />} onClick={() => { close(); onMod() }}>Install as DDLC mod</MenuItem>}
+                {<MenuItem icon={<FileArchive />} onClick={() => { close(); onMod() }}>Install as DDLC mod</MenuItem>}
                 {!a.neededByConversion && <MenuItem icon={<Trash2 />} danger onClick={() => { close(); setConfirmDelete(true) }}>Delete download ({bytes(a.size)})</MenuItem>}
                 {a.neededByConversion && <span className="small muted">Kept for dependent mods</span>}
               </>}
@@ -267,9 +267,9 @@ function InstallDialog({ archive, archives, initialMod, baseHint, updateHint, in
   const hinted = games?.find(g => g.id === updateHint && g.source.conversion)
   const mods = games?.filter(g => !!g.source.conversion) ?? []
   const bases = archives.filter(a => a.path !== archive.path && /\.zip$/i.test(a.path))
-  const suggested = bases.find(a => a.info?.ddlcBase)
+  const suggested = bases.find(a => a.info?.ddlcBase && /(?:^|\/)(?:ddlc|doki.doki.literature.club)[-_. ]*(?:1[._-]1[._-]1)?[-_. ]*(?:pc|win)?\.zip$/i.test(a.path)) ?? bases.find(a => a.info?.ddlcBase)
   const [conversion, setConversion] = useState(!!prior || initialMod || (!!suggested && !archive.info?.ddlcBase && /(?:ddlc|doki.doki)/i.test([archive.name, archive.info?.title, archive.info?.saveDir].join(' '))))
-  const [update, setUpdate] = useState(!initialSeparate ? hinted?.id ?? (prior ? target : '') ?? '' : '')
+  const [update, setUpdate] = useState(!initialSeparate ? updateHint || (prior ? target ?? '' : '') : '')
   const updateGame = mods.find(g => g.id === update)
   const [baseArchive, setBaseArchive] = useState((hinted?.source.conversion?.baseArchive ?? prior?.baseArchive ?? baseHint) || suggested?.path || '')
   const effectiveBase = updateGame?.source.conversion?.baseArchive ?? baseArchive
@@ -293,7 +293,7 @@ function InstallDialog({ archive, archives, initialMod, baseHint, updateHint, in
           <Pill
             variant="p"
             loading={busy}
-            disabled={conversion && (!effectiveBase || effectiveBase === archive.path)}
+            disabled={conversion && (!effectiveBase || !bases.some(a => a.path === effectiveBase) || (!!update && !updateGame))}
             onClick={async () => {
               setBusy(true)
               try {
@@ -330,12 +330,12 @@ function InstallDialog({ archive, archives, initialMod, baseHint, updateHint, in
       <div className="stack" style={{ gap: 16 }}>
         <p className="small muted">
           From <span className="muted-2">{archive.name}</span> ({bytes(archive.size)}). It installs on the server; big games take a few minutes, and you can leave this page.
-          {conversion ? ' Both source archives are kept.' : separate ? ' The source download is kept.' : deletes ? ' If uploaded through OmniPlay, the download is deleted after a successful install. Files copied in are kept.' : ''}
+          {conversion ? ' Both source archives are kept.' : archive.info?.ddlcBase ? ' DDLC base archives are kept for mods.' : separate ? ' The source download is kept.' : deletes ? ' If uploaded through OmniPlay, the download is deleted after a successful install. Files copied in are kept.' : ''}
         </p>
-        {!archive.info?.ddlcBase && <Switch checked={conversion} onChange={setConversion} label="Install as DDLC mod" hint="Combine with the original PC archive, then install as a separate library game." />}
+        {<Switch checked={conversion} onChange={setConversion} label="Install as DDLC mod" hint="Combine with the original PC archive, then install as a separate library game." />}
         {conversion && <div className="stack" style={{ gap: 12 }}>
           <label className="field"><span>Install into</span><select className="input" value={update} onChange={e => { setUpdate(e.target.value); setStrategy(mods.find(g => g.id === e.target.value)?.source.conversion?.strategy ?? 'auto') }}><option value="">New separate game</option>{mods.map(g => <option key={g.id} value={g.id}>{g.title}</option>)}</select></label>
-          <label className="field"><span>Original DDLC PC archive</span><select className="input" value={effectiveBase} disabled={!!updateGame} onChange={e => setBaseArchive(e.target.value)}><option value="">Choose base archive</option>{bases.map(a => <option key={a.path} value={a.path}>{a.name}{a.info?.ddlcBase ? ' (DDLC base)' : ''}</option>)}{effectiveBase && !bases.some(a => a.path === effectiveBase) && <option value={effectiveBase}>{effectiveBase} (missing)</option>}</select></label>
+          <label className="field"><span>Original DDLC PC archive</span><select className="input" value={effectiveBase} disabled={!!updateGame} onChange={e => setBaseArchive(e.target.value)}><option value="">Choose base archive</option>{bases.map(a => <option key={a.path} value={a.path}>{a.name}{a.info?.ddlcBase ? ' (DDLC base candidate)' : ''}</option>)}{effectiveBase && !bases.some(a => a.path === effectiveBase) && <option value={effectiveBase}>{effectiveBase} (missing)</option>}</select></label>
           {!bases.length && <p className="small amber">Upload the original DDLC PC ZIP first. The base is checked when the mod installs.</p>}
           <label className="field"><span>Mod structure</span><select className="input" value={strategy} onChange={e => setStrategy(e.target.value as ConversionStrategy)}><option value="auto">Automatic detection</option><option value="overlay">Classic overlay (retain original scripts not replaced)</option><option value="assets">Own scripts (inherit original assets only)</option></select></label>
           <label className="field"><span>Browser runtime</span><select className="input" value={engine} onChange={e => setEngine(e.target.value)}><option value="">Automatic / keep current</option><option value="7.8.7">Ren’Py 7.8.7 (Python 2)</option><option value="8.5.3">Ren’Py 8.5.3 (Python 3)</option></select></label>

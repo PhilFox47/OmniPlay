@@ -100,6 +100,7 @@ export function createGamesRouter(deps: Services): Router {
     const src = parseJson<GameSource>(g.source, {})
     if (!src.archive) throw new HttpError(409, 'No source archive is known for this game. Add its archive to install it.')
     if (!(await exists(join(cfg.archivesDir, cleanRelPath(src.archive))))) throw new HttpError(409, `The source archive ${src.archive} is no longer in the archives folder`)
+    if (src.conversion && !(await exists(safeJoin(cfg.archivesDir, src.conversion.baseArchive)))) throw new HttpError(409, 'The original DDLC archive is missing. Add it again to reinstall this mod.')
     if (jobs.activeFor(g.id)) throw new HttpError(409, 'A job is already running for this game')
     const jobId = enqueueImport(jobs, {
       source: { kind: 'archive', path: src.archive },

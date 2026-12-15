@@ -52,6 +52,28 @@ function game(a: App, id = 'safe', { walkthroughFile, ...extras }: Partial<GameR
 }
 
 describe('accounts authentication and security', () => {
+  it('protects conversion archives and keeps mod MultiPersistent private to its installation', async () => {
+    const cfg=config(), a=await start(cfg), admin=await login(a)
+    mkdirSync(cfg.archivesDir,{recursive:true})
+    writeFileSync(join(cfg.archivesDir,'original.zip'),'base')
+    writeFileSync(join(cfg.archivesDir,'mod.zip'),'mod')
+    const conversion={kind:'ddlc',baseArchive:'original.zip',strategy:'overlay',baseSha256:'a'.repeat(64)}
+    game(a,'original',{title:'Original',source:JSON.stringify({archive:'original.zip',ddlcBase:true})})
+    for (const id of ['mod-a','mod-b']) game(a,id,{engine:'7.8.7',isolated_saves:1,separate_installation:1,save_dir:'Shared',source:JSON.stringify({archive:'mod.zip',conversion})})
+    const auth={Cookie:admin,...site}
+    await request(a.app).delete('/api/archives?path=original.zip').set(auth).expect(409)
+    await request(a.app).delete('/api/archives?path=mod.zip').set(auth).expect(409)
+    await request(a.app).delete('/api/games/original/download').set(auth).expect(409)
+    await request(a.app).post('/api/imports').set(auth).send({source:{kind:'archive',path:'mod.zip'},game:'original',conversion}).expect(409)
+    const profileA=a.services.saveStores.profile(1,'mod-a'),profileB=a.services.saveStores.profile(1,'mod-b')
+    await request(a.app).put('/api/saves/mod-a/file?path=persistent/shared').set({...auth,'x-omniplay-save-profile':profileA.profile.id,'Content-Type':'application/octet-stream'}).send(Buffer.from('mod a')).expect(200)
+    const bootA=await request(a.app).get('/api/saves/mod-a/boot').set({...auth,'x-omniplay-save-profile':profileA.profile.id}).expect(200)
+    const bootB=await request(a.app).get('/api/saves/mod-b/boot').set({...auth,'x-omniplay-save-profile':profileB.profile.id}).expect(200)
+    expect(bootA.body.files).toContainEqual(expect.objectContaining({path:'persistent/shared',data:Buffer.from('mod a').toString('base64')}))
+    expect(bootB.body.files).not.toContainEqual(expect.objectContaining({path:'persistent/shared'}))
+    const job=await request(a.app).post('/api/games/mod-a/reinstall').set(auth).send({}).expect(200)
+    expect(JSON.parse(a.db.listJobs().find(j=>j.id===job.body.jobId)!.params)).toMatchObject({game:'mod-a',source:{path:'mod.zip'},conversion})
+  })
   it('edits only owned personal files, guards live sessions and restores revisions without modifying the build', async () => {
     const cfg=config(), a=await start(cfg), admin=await login(a), id=await add(a,admin), player=await login(a,'player','player password')
     game(a,'ddlc',{title:'Doki Doki Literature Club',engine:'7.8.7',isolated_saves:1,save_dir:'Shared'})

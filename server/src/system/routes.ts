@@ -1,3 +1,4 @@
+import { archiveNeeded } from '../library/conversions.js'
 import { SYNC_SETTING, syncCodesOn } from '../saves/sync.js'
 import { KEEP_DOWNLOADS, keepDownloads } from '../library/archives.js'
 import { readdir, stat } from 'node:fs/promises'
@@ -116,7 +117,7 @@ export function createSystemRouter(s: Services): Router {
       // What Renplay can free: downloads of installed games (they can be added again), engines no game
       // uses. Folders of no game are listed, never deleted by Renplay.
       freeable: {
-        downloads: games.filter((g) => g.status === 'installed').reduce((n, g) => n + (g.download?.bytes ?? 0), 0),
+        downloads: games.filter((g) => g.status === 'installed' && g.download && !archiveNeeded(db, g.download.name)).reduce((n, g) => n + (g.download?.bytes ?? 0), 0),
         engines: enginesOut.filter((e) => !e.used).reduce((n, e) => n + e.bytes, 0),
       },
     }
