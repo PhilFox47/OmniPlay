@@ -31,6 +31,8 @@ export interface ImportParams {
   source: { kind: 'archive'; path: string }
   /** Install into this game (update or reinstall). */
   game?: string
+  /** Explicitly create another independent Ren'Py installation in the preview. */
+  separate?: boolean
   recipeId?: string
   /** Engine version to build with instead of the recipe's or the newest matching one. */
   engine?: string
@@ -60,7 +62,8 @@ export interface ImportDeps {
  * is how a sequel reads the earlier saves), so a game already linked to another recipe is never
  * taken over through its save folder.
  */
-export function existingGame(db: Db, game: string | undefined, recipeId: string | undefined, saveDir: string | undefined): GameRow | null {
+export function existingGame(db: Db, game: string | undefined, recipeId: string | undefined, saveDir: string | undefined, separate = false): GameRow | null {
+  if (separate) return null
   if (game) return db.getGame(game)
   const byRecipe = recipeId ? db.gameByRecipe(recipeId) : null
   if (byRecipe) return byRecipe
@@ -72,7 +75,7 @@ export async function runImport(ctx: JobContext<ImportParams>, deps: ImportDeps)
   const result = await install(ctx, deps)
   // After install() closed the archive: on NFS, deleting an open file leaves a hidden copy behind.
   // Keep the original archive for experimental native-engine reinstalls and rollback.
-  if (!(result && typeof result === 'object' && 'family' in result && result.family === 'artemis')) await deleteSource(ctx, deps)
+  if (!ctx.params.separate && !(result && typeof result === 'object' && 'family' in result && result.family === 'artemis')) await deleteSource(ctx, deps)
   return result
 }
 
@@ -95,6 +98,7 @@ export async function deleteSource(ctx: JobContext<ImportParams>, deps: ImportDe
 async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise<unknown> {
   const { cfg, db, builds, engines, catalog, content } = deps
   const p = ctx.params
+  if (p.separate && (!cfg.saveIsolationPreview || p.game)) throw new HttpError(409, 'Separate installations require the save isolation preview and no update target')
   const work = join(cfg.workDir, ctx.id)
   await rm(work, { recursive: true, force: true })
   await mkdir(work, { recursive: true })
@@ -137,6 +141,7 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
     } else throw new Error('Unsupported archive format (expected zip, 7z, rar or tar)')
     const layout = detectLayout(src.entries)
     if (!layout) {
+      if (p.separate) throw new HttpError(409, 'Separate installations in the preview are for Ren’Py games only')
       const other = await detectEngine(src.entries, null)
       if (other?.family === 'artemis' && other.installable && other.entry) {
         if (content.hidesRecipe(true)) throw new Error('This experimental game is hidden by the content settings.')
@@ -238,7 +243,7 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
     const saveDir = match?.recipe.saveDir ?? meta.saveDir
 
     // 6. Game id: the existing game, the recipe, or the title.
-    const existing = existingGame(db, p.game, match?.recipe.id, saveDir)
+    const existing = existingGame(db, p.game, match?.recipe.id, saveDir, p.separate)
     if (p.game && !existing) throw new HttpError(404, `Game ${p.game} not found`)
     if (existing?.family === 'artemis') throw new HttpError(409, 'Cannot replace an Artemis game with Ren’Py')
     if (existing?.engine && existing.engine.split('.')[0] !== engine.split('.')[0] && !p.engine) throw new HttpError(409, 'Changing Python generations may make existing saves incompatible. Choose the engine explicitly in Reinstall.')
@@ -318,7 +323,11 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
       row.screen_h = meta.screen[1]
     }
     if (existing) db.updateGame(id, row)
-    else db.insertGame({ id, title: meta.title || match?.recipe.title || id, ...row })
+    else {
+      const title = meta.title || match?.recipe.title || id
+      db.insertGame({ id, title, ...row })
+      if (p.separate) db.setSetting('omniplay:metadata:' + id, { title: `${title} (Copy ${id})`.slice(0, 200) })
+    }
 
     await builds.prune(id, previous)
     await engines.prune()

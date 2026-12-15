@@ -48,7 +48,8 @@ const LARGER = {
 // Bounded save protocol inspection and read-only legacy candidate inventory.
 // Verified copy-only migration, explicit selection, retained history and retry safety.
 // Preview API identity checks, cross-profile rejection and browser queue isolation.
-const TEST_LINES = 16410
+// Explicit duplicate installation matching regression.
+const TEST_LINES = 16412
 const TEST_ROOM = 100
 
 const problems = []

@@ -7,7 +7,7 @@ release notes say what).
 
 ## [Unreleased]
 
-- Add an opt-in Save Isolation development preview for separate test libraries. Ren’Py games use isolated save profiles and browser queues when enabled. Legacy save data stays in its original folders. The full migration and recovery interface is not ready yet.
+- Add an opt-in Save Isolation development preview for separate test libraries. Ren’Py games use isolated save profiles and browser queues when enabled. Legacy save data stays in its original folders. The full migration and recovery interface is not ready yet. Installed Ren’Py archives can be installed again as independent copies in the preview.
 
 - Preserve the original common UI and media resources from the official Ren’Py 7 SDK in legacy browser builds, including classic themes. Verify that the running browser engine can read their original graphics.
 

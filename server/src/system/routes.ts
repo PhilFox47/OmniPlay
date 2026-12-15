@@ -160,6 +160,7 @@ export function createSystemRouter(s: Services): Router {
       paths: { games: cfg.gamesDir, archives: cfg.archivesDir, data: cfg.dataDir },
       keepDownloads: keepDownloads(cfg, db),
       keepDownloadsLocked: cfg.keepDownloadsLocked,
+      ...(cfg.saveIsolationPreview ? { saveIsolationPreview: true } : {}),
       busy: jobs.isBusy(),
     } satisfies SystemInfo)
   })

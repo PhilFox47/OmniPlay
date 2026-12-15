@@ -252,6 +252,9 @@ function InstallDialog({ archive, deletes, onClose }: { archive: Archive; delete
   const { data: games } = useGames()
   const target = archive.installedAs ?? archive.existingGame ?? undefined
   const targetGame = games?.find((g) => g.id === target)
+  const { data: sys } = useSystem()
+  const [separate, setSeparate] = useState(false)
+  const canSeparate = !!sys?.saveIsolationPreview && !!target && (targetGame?.family === 'renpy' || archive.info?.engine?.family === 'renpy')
   const title = archive.recipe?.title ?? archive.info?.title ?? archive.name
   const [reapply, setReapply] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -259,7 +262,7 @@ function InstallDialog({ archive, deletes, onClose }: { archive: Archive; delete
     <Sheet
       open
       onClose={onClose}
-      title={archive.installedAs ? `Reinstall ${targetGame?.title ?? title}` : target ? `Update ${targetGame?.title ?? target}` : `Install ${title}`}
+      title={separate ? `Install a copy of ${title}` : archive.installedAs ? `Reinstall ${targetGame?.title ?? title}` : target ? `Update ${targetGame?.title ?? target}` : `Install ${title}`}
       footer={
         <>
           <Pill variant="q" onClick={onClose}>
@@ -273,8 +276,9 @@ function InstallDialog({ archive, deletes, onClose }: { archive: Archive; delete
               try {
                 await post('/api/imports', {
                   source: { kind: 'archive', path: archive.path },
-                  game: target,
-                  reapplyMods: reapply,
+                  game: separate ? undefined : target,
+                  ...(separate ? { separate: true } : {}),
+                  reapplyMods: !separate && reapply,
                   recipeId: archive.recipe?.id,
                 })
                 toast('Installing. You can leave this page.', 'success')
@@ -288,7 +292,7 @@ function InstallDialog({ archive, deletes, onClose }: { archive: Archive; delete
               }
             }}
           >
-            {archive.installedAs ? 'Reinstall' : target ? 'Update' : 'Install'}
+            {separate ? 'Install copy' : archive.installedAs ? 'Reinstall' : target ? 'Update' : 'Install'}
           </Pill>
         </>
       }
@@ -298,8 +302,9 @@ function InstallDialog({ archive, deletes, onClose }: { archive: Archive; delete
           From <span className="muted-2">{archive.name}</span> ({bytes(archive.size)}). It installs on the server; big games take a few minutes, and you can leave this page.
           {deletes ? ' If uploaded through OmniPlay, the download is deleted after a successful install. Files copied in are kept.' : ''}
         </p>
-        {target && <div className="notice amber">Replaces the installed version. Saves stay where they are.</div>}
-        {targetGame && targetGame.mods.files > 0 && <Switch checked={reapply} onChange={setReapply} label={`Re-apply my mods (${targetGame.mods.files} changes)`} hint="Mods made for the old version may not work with the new one. Off moves them aside." />}
+        {canSeparate && <Switch checked={separate} onChange={setSeparate} label="Install as a separate game" hint="Creates another installation with its own saves and persistent data." />}
+        {target && !separate && <div className="notice amber">Replaces the installed version. Saves stay where they are.</div>}
+        {targetGame && !separate && targetGame.mods.files > 0 && <Switch checked={reapply} onChange={setReapply} label={`Re-apply my mods (${targetGame.mods.files} changes)`} hint="Mods made for the old version may not work with the new one. Off moves them aside." />}
       </div>
     </Sheet>
   )

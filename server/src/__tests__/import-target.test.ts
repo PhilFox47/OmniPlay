@@ -35,6 +35,8 @@ it('prefers the game asked for, then the recipe link', () => {
   db.insertGame({ id: 'a', title: 'A', save_dir: 'Shared', recipe_id: 'season-1' })
   db.insertGame({ id: 'b', title: 'B', save_dir: 'Shared', recipe_id: 'season-2' })
   expect(existingGame(db, 'a', 'season-2', 'Shared')?.id).toBe('a')
+  expect(existingGame(db, undefined, 'season-2', 'Shared', true)).toBeNull()
+  expect(existingGame(db, undefined, undefined, 'Shared', true)).toBeNull()
   expect(existingGame(db, undefined, 'season-2', 'Shared')?.id).toBe('b')
   expect(existingGame(db, undefined, 'season-3', 'Shared')).toBeNull()
   db.close()

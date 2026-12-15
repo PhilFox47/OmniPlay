@@ -137,6 +137,8 @@ export function createLibraryRouter(deps: Services): Router {
     // links are not supported: file hosts tie them to the browser that made them.
     if (!source || source.kind !== 'archive') throw new HttpError(400, 'source must be {kind:"archive",path}')
     const rel = cleanRelPath(source.path)
+    if (b.separate !== undefined && typeof b.separate !== 'boolean') throw new HttpError(400, 'Separate must be true or false')
+    if (b.separate && (!cfg.saveIsolationPreview || b.game)) throw new HttpError(409, 'Separate installations require the save isolation preview and no update target')
     if (b.game !== undefined && b.game !== null && !isSlug(b.game)) throw new HttpError(400, 'Invalid game id')
     // `game` reinstalls into a game already in the library. Check it now: the install only gets
     // to it after unpacking, which takes an hour for a big game.
@@ -150,6 +152,7 @@ export function createLibraryRouter(deps: Services): Router {
     const jobId = enqueueImport(jobs, {
       source,
       game: b.game || undefined,
+      ...(b.separate ? { separate: true } : {}),
       recipeId: typeof b.recipeId === 'string' ? b.recipeId : undefined,
       engine: typeof b.engine === 'string' ? b.engine : undefined,
       reapplyMods: !!b.reapplyMods,
