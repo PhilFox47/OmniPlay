@@ -6,7 +6,7 @@
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",
-    "test": "vitest run",
+    "test": "node --test scripts/save-isolation-inventory-check.mjs && vitest run",
     "test:watch": "vitest",
     "screenshots": "node scripts/screenshots.mjs"
   },
