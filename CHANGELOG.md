@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Adapt the known desktop singleton library during legacy web imports. Browser games no longer need its unavailable native file lock. Filter routine Python bytecode regeneration messages from startup diagnostics.
+
 - Recognize the legacy minor-version renderer probe without changing the engine version reported elsewhere. Capture Python 2 web shell exits, include available log and traceback files, and filter verbose interpreter import and shutdown messages.
 
 - Show a copyable error in the player when the legacy engine aborts or exits before startup completes.

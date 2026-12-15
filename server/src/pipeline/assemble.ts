@@ -8,7 +8,8 @@ import yazl from 'yazl'
 import type { JobContext } from '../jobs/manager.js'
 import type { PackIndex } from './pack.js'
 import { classify, type Placeholder, type ProgressiveRule } from './progressive.js'
-import { WEB_COMPAT, WEB_COMPAT_PATH } from './webcompat.js'
+import { WEB_COMPAT, WEB_COMPAT_PATH, webSingletonSource } from './webcompat.js'
+import { readAll } from './archive.js'
 
 /** Already-compressed formats are stored; the rest is deflated. */
 export const STORED = /\.(png|jpe?g|webp|avif|gif|ogg|opus|mp3|webm|mp4|ogv|zip|rpa|rpyc|rpymc|rpyb|woff2?)$/i
@@ -28,6 +29,7 @@ export interface AssembleOptions {
   extra?: Map<string, Buffer>
   /** Validated game-owned resources relative to the project root, not game/. */
   rootFiles?: Map<string, Buffer>
+  legacy?: boolean
   ctx: JobContext
 }
 
@@ -44,7 +46,25 @@ export interface AssembleResult {
  * game/renpyweb_remote_files.txt listing what streams.
  */
 export async function assemble(o: AssembleOptions): Promise<AssembleResult> {
-  const extra = o.extra ?? new Map<string, Buffer>()
+  const extra = new Map(o.extra ?? [])
+  const skipBytecode = new Set<string>()
+  if (o.legacy) {
+    const name = 'python-packages/singleton.py'
+    const entry = o.zipPack.index.get(name)
+    const source = extra.get(name) ?? (entry && entry[1] > 0 && entry[1] <= 128 << 10
+      ? await readAll(new RangeStream(o.zipPack.path, entry[0], entry[0] + entry[1]), 128 << 10) : undefined)
+    if (source && source.length <= 128 << 10) {
+      const patched = webSingletonSource(source.toString('utf-8'))
+      if (patched !== null) {
+        extra.set(name, Buffer.from(patched))
+        for (const suffix of ['c', 'o']) {
+          skipBytecode.add(name + suffix)
+          extra.delete(name + suffix)
+        }
+        o.ctx.log('Adapted the desktop singleton library for the browser')
+      }
+    }
+  }
   const remote: Array<[string, string]> = []
   let streamedBytes = 0
   for (const [rel, [, size]] of [...o.assets].sort((a, b) => a[0].localeCompare(b[0]))) {
@@ -82,7 +102,7 @@ export async function assemble(o: AssembleOptions): Promise<AssembleResult> {
   // 3. Game files that do not stream, read lazily from the pack.
   let zipped = 0
   for (const [rel, [offset, size]] of [...o.zipPack.index].sort((a, b) => a[0].localeCompare(b[0]))) {
-    if (extra.has(rel)) continue
+    if (extra.has(rel) || skipBytecode.has(rel)) continue
     zip.addReadStream(new RangeStream(o.zipPack.path, offset, offset + size), `game/${rel}`, { compress: !STORED.test(rel), size })
     zipped++
   }

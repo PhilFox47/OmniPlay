@@ -226,3 +226,25 @@ python early:
     _renplay_web_compat()
     del _renplay_web_compat
 `
+
+// The old tendo-style singleton library uses OS locks to prevent a second
+// desktop process. A web game has its own Emscripten filesystem per frame.
+// Do not emulate fcntl globally or claim cross-tab locking. Preserve the
+// original library and only bypass its constructor on the web.
+export function webSingletonSource(source: string): string | null {
+  if (source.includes('# OmniPlay browser singleton compatibility')) return null
+  if (!/^class SingleInstance(?:\(object\))?:[ \t]*\r?$/m.test(source)
+      || !/^ {4}def __init__\(self, flavor_id=(?:""|'')\):[ \t]*\r?$/m.test(source)
+      || !/^ {8}self\.initialized = False[ \t]*\r?$/m.test(source)
+      || !/^[ \t]+import fcntl[ \t]*\r?$/m.test(source)
+      || !/fcntl\.lockf\(self\.fp, fcntl\.LOCK_EX\s*\|\s*fcntl\.LOCK_NB\)/.test(source)
+      || !/def __del__\(self\):[\s\S]*?if not self\.initialized:\s*return/.test(source)) return null
+  const lines = source.split(/\r?\n/)
+  const at = lines.findIndex(line => /^ {8}self\.initialized = False[ \t]*$/.test(line))
+  lines.splice(at + 1, 0,
+    '        # OmniPlay browser singleton compatibility',
+    '        if sys.platform == "emscripten" or getattr(sys.modules.get("renpy"), "emscripten", False):',
+    '            return',
+  )
+  return lines.join('\n')
+}

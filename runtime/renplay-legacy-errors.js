@@ -26,7 +26,7 @@ function legacyErrors(module, onQuit) {
   // The upstream Python 2 web build sets Py_VerboseFlag. Filter only its
   // recognizable import/shutdown trace, retaining warnings and exceptions.
   function verbose(message) {
-    return /^(?:# (?:clear |cleanup(?:\[|\b)|restore |destroy |installing zipimport hook|installed zipimport hook)|import [\w.]+ # (?:builtin|precompiled from |directory |from ))/.test(message)
+    return /^(?:# (?:clear |cleanup(?:\[|\b)|restore |destroy |installing zipimport hook|installed zipimport hook|wrote .*\.pyo$|.*\.pyo has bad mtime$)|import [\w.]+ # (?:builtin|precompiled from |directory |from ))/.test(message)
   }
   var originalErr = module.printErr, originalPrint = module.print
   module.printErr = function () {

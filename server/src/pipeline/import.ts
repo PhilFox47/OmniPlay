@@ -251,6 +251,7 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
       dir: staging,
       renpyZip: await engines.projectZip(engine, engineDir),
       rootFiles,
+      legacy,
       zipPack: { path: join(work, 'zip.pack'), index: zipPack.index },
       assets: assets.index,
       rules,

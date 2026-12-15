@@ -109,6 +109,32 @@ describe('assemble', () => {
     expect((await reader.read('images/bg copy.png'))?.equals(png)).toBe(true)
   })
 
+  it('adapts only the known desktop singleton source in legacy builds and drops its stale bytecode', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'asm-singleton-'))
+    try {
+      const source = 'import sys\nclass SingleInstance:\n    def __init__(self, flavor_id=""):\n        self.initialized = False\n        import fcntl\n        fcntl.lockf(self.fp, fcntl.LOCK_EX | fcntl.LOCK_NB)\n    def __del__(self):\n        if not self.initialized:\n            return\n'
+      const name = 'python-packages/singleton.py'
+      const zipPack = new PackWriter(join(dir, 'zip.pack'))
+      await zipPack.add(name, Buffer.from(source))
+      await zipPack.add(name + 'o', Buffer.from('old'))
+      await zipPack.add(name + 'c', Buffer.from('old'))
+      await zipPack.close()
+      const options = { dir, renpyZip: await engineZip(dir), zipPack: { path: join(dir, 'zip.pack'), index: zipPack.index }, assets: new Map(), rules: [], placeholders: new Map(), ctx }
+      for (const legacy of [false, true]) {
+        await assemble({ ...options, legacy })
+        const zip = await openZip(join(dir, 'game.zip'))
+        try {
+          const entry = zip.entries.find(e => e.path === 'game/' + name)!
+          const body = (await readAll(await entry.open())).toString()
+          expect(body.includes('# OmniPlay browser singleton compatibility')).toBe(legacy)
+          if (!legacy) expect(body).toBe(source)
+          expect(zip.entries.some(e => e.path === 'game/' + name + 'o')).toBe(!legacy)
+          expect(zip.entries.some(e => e.path === 'game/' + name + 'c')).toBe(!legacy)
+        } finally { zip.close() }
+      }
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+
   it('copies many zip entries as streams, with only one source body active at a time', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'asm-backpressure-'))
     try {
