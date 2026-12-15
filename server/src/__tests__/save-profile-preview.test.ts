@@ -9,6 +9,9 @@ import { loadConfig } from '../config.js'
 import { ContentMode } from '../content/mode.js'
 import { SaveStores } from '../saves/stores.js'
 import { createSavesRouter } from '../saves/routes.js'
+import { profileArchiveFolder } from '../shared/save-profile-archive.js'
+import { readZipEntries } from '../util/zip.js'
+import { SAVES_ZIP } from '../saves/savefile.js'
 import { putMirrorEntry, renpyRuntime, sharedMirror } from './runtime-browser.js'
 
 it('binds preview runtime routes to a profile and never accepts stale client writes or deletes', async () => {
@@ -62,6 +65,20 @@ it('binds preview runtime routes to a profile and never accepts stale client wri
     await request(app).get('/api/saves/a/profile').expect(200).expect(r => expect(r.body.isolated).toBe(true))
     await put().expect(412)
     await put(modern.profile.id).expect(200)
+    const shared = '/api/saves/b/file?path=persistent/series-state'
+    await request(app).put(shared).set('x-omniplay-save-profile', b.profile.id).set('content-type', 'application/octet-stream').send(Buffer.from([0x80, 2, 0x4e, 0x2e])).expect(200)
+    const sameDomain = await request(app).get('/api/saves/fresh/boot').set('x-omniplay-save-profile', fresh.profile.id).expect(200)
+    expect(sameDomain.body.files.map((file: { path: string }) => file.path)).toContain('persistent/series-state')
+    const otherDomain = await request(app).get('/api/saves/a/boot').set('x-omniplay-save-profile', modern.profile.id).expect(200)
+    expect(otherDomain.body.files.map((file: { path: string }) => file.path)).not.toContain('persistent/series-state')
+    const tag = profileArchiveFolder(b.profile.installation_id, b.profile.domain)
+    const exported = await request(app).get('/api/saves-export').responseType('blob').expect(200)
+    const entries = await readZipEntries(exported.body, () => true, SAVES_ZIP)
+    expect(entries.get(tag + '/persistent')?.toString()).toBe('copy')
+    expect(entries.get('Shared/persistent')?.toString()).toBe('old')
+    const dest = saveStores.archiveDestination(1, tag, db.allGames())
+    expect(dest.store.root).toBe(b.store.root)
+    expect(() => saveStores.archiveDestination(1, tag, [])).toThrow(/not found/)
   } finally { db.close(); rmSync(root, { recursive: true, force: true }) }
 })
 

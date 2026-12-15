@@ -56,7 +56,8 @@ const LARGER = {
 // Default profile activation, existing profile adoption, safe loads, account copying and logical sync addresses.
 // Reconstruct both runtime profiles and history from an actual backup and its library database.
 // A blocked cleanup regression test protects the shared save-import concurrency budget.
-const TEST_LINES = 16580
+// Round-trip global archive names and domain-scoped MultiPersistent routing.
+const TEST_LINES = 16597
 const TEST_ROOM = 100
 
 const problems = []

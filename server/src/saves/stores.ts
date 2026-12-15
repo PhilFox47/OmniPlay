@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto'
 import { readdir, readFile, lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Config } from '../config.js'
-import type { Db } from '../db.js'
+import type { Db, GameRow } from '../db.js'
+import { profileArchiveFolder, sharedArchiveFolder, parseProfileArchiveFolder, isProfileArchiveFolder, type SaveDomain } from '../shared/save-profile-archive.js'
 import { sha1, walkFiles, writeFileAtomic } from '../util/fsx.js'
 import { pipeline } from 'node:stream/promises'
 import type { Writable } from 'node:stream'
@@ -37,6 +38,7 @@ const isSlot = (file: string): boolean => file.endsWith('.save') && !file.includ
 export class SaveStores {
   private readonly stores = new Map<number, SaveStore>()
   private readonly profiles = new Map<string, SaveStore>()
+  private readonly shared = new Map<string, SaveStore>()
   private counted: { at: number; n: number } | null = null
 
   constructor(
@@ -74,6 +76,63 @@ export class SaveStores {
     const profile = row && profilesFor(this.db, user, row).find(p => p.id === id)
     if (!profile) throw new HttpError(404, 'Save profile not found')
     return this.profileStore(profile)
+  }
+
+  /** MultiPersistent is shared by games of the same Python generation, not their slots. */
+  sharedPersistent(user: number, domain: SaveDomain): SaveStore {
+    const identity = this.db.raw.prepare('SELECT created_at FROM users WHERE id = ? AND disabled = 0').get(user) as { created_at: string } | undefined
+    if (!identity) throw new HttpError(404, 'User not found')
+    const key = user + ':' + domain + ':' + sha1(identity.created_at)
+    let store = this.shared.get(key)
+    if (!store) {
+      const root = join(this.folder(user), 'save-profiles', '.shared-' + domain + '-' + sha1(identity.created_at))
+      store = new SaveStore(join(root, 'saves'), join(root, 'history'), this.cfg.saveHistoryVersions, undefined, undefined,
+        async (_dir, _name, bytes) => {
+          if ((await inspectSaveFormat(bytes, 'persistent', domain)).compatibility === 'incompatible') throw new HttpError(422, 'The save format is incompatible with this runtime')
+        })
+      this.shared.set(key, store)
+    }
+    return store
+  }
+
+  /** Bring forward private MultiPersistent files from the preview once, without replacing shared data. */
+  async prepareShared(profile: SaveProfile): Promise<SaveStore> {
+    const target = this.sharedPersistent(profile.user_id, profile.domain)
+    const marker = 'omniplay:shared-import:' + profile.id
+    if (!this.db.getSetting(marker, false)) {
+      const old = this.profileStore(profile).store
+      for (const file of await old.list('persistent')) {
+        try {
+          await target.write('persistent', file.name, await old.read('persistent', file.name), { reason: 'import', mtimeMs: file.mtimeMs, onlyIfMissing: true })
+        } catch (error) { if (!(error instanceof HttpError) || error.status !== 422) throw error }
+      }
+      this.db.setSetting(marker, true)
+    }
+    return target
+  }
+
+  archiveSources(user: number, games: GameRow[]) {
+    const sources: Array<{ name: string; store: SaveStore; dir: string; game?: GameRow; domain: SaveDomain }> = []
+    if (this.cfg.demo) return sources
+    for (const game of games) for (const profile of profilesFor(this.db, user, game)) {
+      const { store, dir } = this.profileStore(profile)
+      sources.push({ name: profileArchiveFolder(profile.installation_id, profile.domain), store, dir, game, domain: profile.domain })
+    }
+    for (const domain of ['python2', 'python3'] as const) sources.push({ name: sharedArchiveFolder(domain), store: this.sharedPersistent(user, domain), dir: 'persistent', domain })
+    return sources
+  }
+
+  archiveDestination(user: number, folder: string, visibleGames: GameRow[]) {
+    const tag = parseProfileArchiveFolder(folder)
+    if (this.cfg.demo || !tag) throw new HttpError(400, 'Unknown save profile archive folder')
+    if (!tag.installation) return { store: this.sharedPersistent(user, tag.domain), dir: 'persistent' }
+    const game = visibleGames.find(g => g.installation_id === tag.installation)
+    if (!game) throw new HttpError(404, 'Save profile installation not found')
+    return this.profileStore(resolveSaveProfile(this.db, user, game.id, tag.domain))
+  }
+
+  async exportAll(user: number, dirs: string[], games: GameRow[], out: Writable) {
+    await this.of(user).exportZip(dirs.filter(d => !isProfileArchiveFolder(d)), out, { includeTokens: true, additional: this.archiveSources(user, games) })
   }
 
   /** A recovery bundle contains the owned profile, its history and the preserved legacy archive.
@@ -374,11 +433,12 @@ export class SaveStores {
   /** Drain all known profile stores as well as the legacy store before moving the account root. */
   async pauseWrites(user: number): Promise<void> {
     const ids = this.db.raw.prepare('SELECT id FROM save_profiles WHERE user_id = ?').all(user) as Array<{ id: string }>
-    await Promise.all([this.of(user), ...ids.map(p => this.profiles.get(p.id)).filter((s): s is SaveStore => !!s)].map(s => s.pauseWrites()))
+    await Promise.all([this.of(user), ...ids.map(p => this.profiles.get(p.id)).filter((s): s is SaveStore => !!s), ...[...this.shared].filter(([key]) => key.startsWith(user + ':')).map(([, store]) => store)].map(s => s.pauseWrites()))
   }
 
   resumeWrites(user: number): void {
     this.of(user).resumeWrites()
+    for (const [key, store] of this.shared) if (key.startsWith(user + ':')) store.resumeWrites()
     for (const p of this.db.raw.prepare('SELECT id FROM save_profiles WHERE user_id = ?').all(user) as Array<{ id: string }>) this.profiles.get(p.id)?.resumeWrites()
   }
 
@@ -395,6 +455,7 @@ export class SaveStores {
     this.db.raw.prepare('DELETE FROM save_meta WHERE user_id = ?').run(user)
     this.db.raw.prepare('DELETE FROM save_meta_parked WHERE user_id = ?').run(user)
     this.stores.delete(user)
+    for (const key of this.shared.keys()) if (key.startsWith(user + ':')) this.shared.delete(key)
     for (const p of this.db.raw.prepare('SELECT id FROM save_profiles WHERE user_id = ?').all(user) as Array<{ id: string }>) this.profiles.delete(p.id)
   }
 }

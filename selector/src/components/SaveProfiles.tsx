@@ -6,6 +6,8 @@ import { api, post } from '../lib/api'
 import { Pill } from '../lantern/controls'
 import { Confirm, errorText, useToast } from '../lantern/ui'
 import { deviceHeaders } from '../lib/device'
+import { exportLegacyBrowserSaves, recoveryFiles } from '../lib/browser-save-recovery'
+import type { Me } from '@shared/api'
 
 const runtime = (domain: string) => domain === 'python2' ? 'Ren’Py 7 / Python 2' : 'Ren’Py 8 / Python 3'
 
@@ -45,7 +47,11 @@ export default function SaveProfiles({ game }: { game: Game }) {
     setBusy(true)
     try {
       const body = new FormData()
-      for (const file of Array.from(selected)) body.append('files', file, file.name)
+      for (const file of Array.from(selected)) {
+        const files = file.name.endsWith('.browser-saves.json') ? await recoveryFiles(file, game.saveDir!) : [file]
+        for (const restored of files) body.append('files', restored, restored.name)
+      }
+      if (!body.has('files')) throw new Error('No recoverable files. Old deletions are never replayed.')
       const res = await fetch(path + '/import?profile=' + encodeURIComponent(id), { method: 'POST', headers: deviceHeaders(), body })
       const report = await res.json()
       if (!res.ok) throw new Error(report.error || 'Import failed')
@@ -55,6 +61,19 @@ export default function SaveProfiles({ game }: { game: Game }) {
       if (importRef.current) importRef.current.value = ''
       setBusy(false)
     }
+  }
+  const browserRecovery = async () => {
+    try {
+      const me = await api<Me>('/api/me')
+      const result = await exportLegacyBrowserSaves(me.user.id, game.saveDir!)
+      if (!result.count) { toast('No unsynced legacy saves for this game on this device.'); return }
+      const url = URL.createObjectURL(result.blob), link = document.createElement('a')
+      link.href = url
+      link.download = game.id + '.browser-saves.json'
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      toast('Local recovery file exported. Choose Import on the intended runtime profile to recover it.', 'success')
+    } catch (e) { toast(errorText(e), 'error') }
   }
   const download = async (id: string | null, recovery = false) => {
     try {
@@ -72,6 +91,8 @@ export default function SaveProfiles({ game }: { game: Game }) {
       <summary className="t">Save profiles</summary>
       <div className="stack" style={{ gap: 12, marginTop: 12 }}>
         <input ref={importRef} type="file" multiple className="hidden" onChange={e => void upload(e.target.files)} />
+        <Pill size="sm" variant="q" onClick={() => void browserRecovery()}>Export unsynced browser saves</Pill>
+        <p className="xs muted">Only from this device. Legacy browser files have no verified runtime identity. Import them into the intended profile yourself.</p>
         <p className="small muted">{data.isolated ? 'Saves are isolated by installation, account and runtime.' : 'This game still uses its legacy save folder. Review the files below to switch to separate runtime profiles.'}</p>
         {data.profiles.map(p => (
           <div className="row wrap" key={p.id} style={{ gap: 8 }}>

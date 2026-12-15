@@ -7,6 +7,7 @@ import { deviceHeaders } from '../lib/device'
 import { readZip } from '../lib/zipread'
 import { Spinner, errorText, useToast } from '../lantern/ui'
 import type { SaveImportIndex } from '@shared/api'
+import { isProfileArchiveFolder } from '@shared/save-profile-archive'
 import { computerSystem, type ComputerSystem } from '../lib/platform'
 import { Bar, Pill } from '../lantern/controls'
 import BackLink from '../components/BackLink'
@@ -30,6 +31,8 @@ const FOLDERS: Record<ComputerSystem, { name: string; path: string; how: string 
 function relOf(path: string): string | null {
   const parts = path.split(/[\\/]/).filter(Boolean)
   if (parts.includes('__MACOSX')) return null
+  const tagged = parts.findIndex(isProfileArchiveFolder)
+  if (tagged >= 0) return parts.slice(tagged).join('/')
   const name = parts[parts.length - 1] ?? ''
   const dir = parts[parts.length - 2]
   if (name === 'security_keys.txt' && dir === 'tokens') return 'tokens/security_keys.txt'
@@ -38,11 +41,15 @@ function relOf(path: string): string | null {
 }
 
 /** The newest copy of each file, by where it goes. */
-function collect(items: Array<{ path: string; size: number; mtime: number; read: () => Promise<Blob> }>): Found[] {
+function collect(items: Array<{ path: string; size: number; mtime: number; read: () => Promise<Blob> }>, targets: Record<string, string> = {}): Found[] {
+  const archive = items.some(item => item.path.split(/[\\/]/).some(isProfileArchiveFolder))
   const out = new Map<string, Found>()
   for (const it of items) {
-    const rel = relOf(it.path)
+    let rel = relOf(it.path)
     if (!rel) continue
+    const slash = rel.indexOf('/')
+    const target = targets[rel.slice(0, slash)]
+    if (!archive && target) rel = target + rel.slice(slash)
     const had = out.get(rel)
     if (!had || it.mtime > had.mtime) out.set(rel, { rel, size: it.size, mtime: it.mtime, read: it.read })
   }
@@ -109,18 +116,18 @@ export default function ImportSaves() {
   const [found, setFound] = useState<Found[] | null>(null)
   const [reading, setReading] = useState(false)
   const [progress, setProgress] = useState<number | null>(null)
-  const [done, setDone] = useState<{ added: number; replaced: number; kept: number; same: number; keys: number } | null>(null)
+  const [done, setDone] = useState<{ added: number; replaced: number; kept: number; same: number; keys: number; skipped: number } | null>(null)
 
   const chooseFolder = (files: FileList | null) => {
     if (!files?.length) return
-    setFound(collect(Array.from(files).map((f) => ({ path: f.webkitRelativePath || f.name, size: f.size, mtime: f.lastModified, read: async () => f }))))
+    setFound(collect(Array.from(files).map((f) => ({ path: f.webkitRelativePath || f.name, size: f.size, mtime: f.lastModified, read: async () => f })), index.data?.targets))
     setDone(null)
   }
   const chooseZip = async (file: File | undefined) => {
     if (!file) return
     setReading(true)
     try {
-      setFound(collect((await readZip(file)).map((e) => ({ path: e.name, size: e.size, mtime: e.mtime, read: e.read }))))
+      setFound(collect((await readZip(file)).map((e) => ({ path: e.name, size: e.size, mtime: e.mtime, read: e.read })), index.data?.targets))
       setDone(null)
     } catch (e) {
       toast(errorText(e), 'error')
@@ -139,7 +146,7 @@ export default function ImportSaves() {
 
   const run = async () => {
     setProgress(0)
-    const total = { added: 0, replaced: 0, kept: 0, same: 0, keys: 0 }
+    const total = { added: 0, replaced: 0, kept: 0, same: 0, keys: 0, skipped: 0 }
     try {
       // Batches well inside the server's limits on files and bytes per request.
       let batch: Found[] = []
@@ -153,7 +160,7 @@ export default function ImportSaves() {
         const res = await fetch('/api/saves-import', { method: 'POST', body: form, headers: deviceHeaders() })
         const r = await res.json().catch(() => ({}))
         if (!res.ok) throw new Error(r.error || (res.status === 413 ? 'Those files are too large to send at once.' : 'The import failed. Try again.'))
-        for (const k of Object.keys(total) as Array<keyof typeof total>) total[k] += r[k] ?? 0
+        for (const k of Object.keys(total) as Array<keyof typeof total>) total[k] += k === 'skipped' ? (r.skipped?.length ?? 0) : (r[k] ?? 0)
         sent += batch.length
         setProgress(sent / send.length)
         batch = []
@@ -209,6 +216,7 @@ export default function ImportSaves() {
               done.replaced && `${plural(done.replaced, 'newer save')} took the place of the server’s copy, which is in History`,
               done.kept && `${plural(done.kept, 'older save')} kept in History`,
               done.same && `${plural(done.same, 'save was', 'saves were')} already on the server`,
+              done.skipped && `${plural(done.skipped, 'file')} skipped (incompatible or unknown destination)`,
             ]
               .filter(Boolean)
               .join('. ') || 'Everything was already on the server'}
@@ -310,7 +318,7 @@ export default function ImportSaves() {
           </div>
           <p className="xs muted">
             Older copies never replace newer ones: they are kept in History. Saves for games you do not have yet wait on the server and appear when
-            the game is added.{keys ? ' The computer’s save keys come along, so its saves load without a warning.' : ''}
+            the game is added. If several installations share a folder, the import stays in legacy storage until you assign it in Save profiles.{keys ? ' The computer’s save keys come along, so its saves load without a warning.' : ''}
           </p>
         </section>
       )}

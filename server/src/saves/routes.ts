@@ -11,6 +11,7 @@ import { createSavesImportRouter } from './import-routes.js'
 import { SHARED_DIRS, type SaveStore } from './store.js'
 import { folderKey } from './folders.js'
 import { usesSaveProfile } from './profiles.js'
+import { isProfileArchiveFolder } from '../shared/save-profile-archive.js'
 import { ARTEMIS_STORAGE_FILE } from '../shared/html.js'
 import { parseArtemisSnapshot } from './artemis.js'
 import type { Services } from '../services.js'
@@ -68,7 +69,7 @@ function gameSaves(s: Services): Router {
     if (slash < 1) throw new HttpError(400, 'Path must be inside a save folder')
     const top = rel.slice(0, slash), name = rel.slice(slash + 1)
     if (top === 'tokens') return { dir: top, name, store: s.saves, noteDir: null }
-    if (top === 'persistent') return { dir: top, name, store: active.store, noteDir: null }
+    if (top === 'persistent') return { dir: top, name, store: saveStores.sharedPersistent(me(), active.profile.domain), noteDir: null }
     if (!g.save_dir || top !== g.save_dir) throw new HttpError(412, 'The save folder does not belong to this profile')
     return { dir: active.dir, name, store: active.store, noteDir: active.noteDir }
   }
@@ -112,8 +113,9 @@ function gameSaves(s: Services): Router {
     }
     if (active.profile) {
       for (const f of await s.saves.list('tokens')) files.push({ path: 'tokens/' + f.name, data: (await s.saves.read('tokens', f.name)).toString('base64'), mtime: f.mtimeMs })
-      for (const f of await active.store.list('persistent')) {
-        if (await cachedCompatibility(active.store, 'persistent', f, active.profile.domain) !== 'incompatible') files.push({ path: 'persistent/' + f.name, data: (await active.store.read('persistent', f.name)).toString('base64'), mtime: f.mtimeMs })
+      const shared = await saveStores.prepareShared(active.profile)
+      for (const f of await shared.list('persistent')) {
+        if (await cachedCompatibility(shared, 'persistent', f, active.profile.domain) !== 'incompatible') files.push({ path: 'persistent/' + f.name, data: (await shared.read('persistent', f.name)).toString('base64'), mtime: f.mtimeMs })
       }
     } else for (const t of await s.saves.sharedFiles()) files.push({ path: t.name, data: t.data.toString('base64'), mtime: t.mtimeMs })
     for (const dir of active.profile ? [] : await s.saves.listDirs()) {
@@ -142,7 +144,7 @@ function gameSaves(s: Services): Router {
     if (slash === -1) throw new HttpError(400, 'Path must be inside a save folder')
     const top = rel.slice(0, slash)
     const name = rel.slice(slash + 1)
-    if (!allowedDir(top)) throw new HttpError(404, 'Save folder not found')
+    if (isProfileArchiveFolder(top) || !allowedDir(top)) throw new HttpError(404, 'Save folder not found')
     if (!isSaveDirName(top)) throw new HttpError(400, 'Invalid save folder')
     return { dir: top, name }
   }
@@ -189,7 +191,7 @@ function gameSaves(s: Services): Router {
     }
     const rawUnanswered = req.header('x-unanswered')
     const unanswered = rawUnanswered && /^[0-9a-f]{1,8}:\d{1,9}$/.test(rawUnanswered) ? rawUnanswered : undefined
-    const f = await store.write(dir, name, body, { mtimeMs: mtime, reason: 'game', base, unanswered, everyKind: artemis, guard: () => { runtimeScope(req, game(req)) } })
+    const f = await store.write(dir, name, body, { mtimeMs: mtime, reason: 'game', base, unanswered, everyKind: artemis || dir === 'persistent', guard: () => { runtimeScope(req, game(req)) } })
     res.json({ ok: true, size: f.size, mtime: f.mtimeMs, sha1: sha1(body), ...(f.conflict ? { conflict: f.conflict } : {}) })
   })
 
@@ -212,7 +214,7 @@ function gameSaves(s: Services): Router {
     const g = game(req)
     const active = runtimeScope(req, g)
     const sd = req.body?.saveDir
-    if (!isSaveDirName(sd) || ['tokens', 'persistent'].includes(folderKey(sd))) throw new HttpError(400, 'Invalid save folder')
+    if (!isSaveDirName(sd) || isProfileArchiveFolder(sd) || ['tokens', 'persistent'].includes(folderKey(sd))) throw new HttpError(400, 'Invalid save folder')
     if (!active.profile && sd !== g.save_dir) {
       // Reporting a folder must not relabel a hidden game's (or an orphaned) saves as safe.
       const existing = db.allGames().filter((other) => other.id !== g.id && other.save_dir === sd)
@@ -460,7 +462,7 @@ export function createSavesRouter(s: Services): Router {
     const dirs = new Set(content.visibleSaveDirs([...await store.listDirs(), ...db.allGames().map((g) => g.save_dir).filter(Boolean)]))
     res.attachment(`renplay-saves-${new Date().toISOString().slice(0, 10)}.zip`)
     res.type('application/zip')
-    await store.exportZip([...dirs], res, { includeTokens: true })
+    await saveStores.exportAll(s.accounts.current().id, [...dirs], db.allGames().filter(g => !content.hides(g)), res)
   })
 
   // An admin's actions on a person's saves. The copy takes what the admin may see.
@@ -481,20 +483,22 @@ export function createSavesRouter(s: Services): Router {
   router.get('/users/:id/saves/export', async (req, res) => {
     const id = Number(req.params.id), store = saveStores.of(id)
     res.attachment(`renplay-user-${id}-saves.zip`).type('application/zip')
-    await store.exportZip(content.visibleSaveDirs(await store.listDirs()), res, { includeTokens: true })
+    await saveStores.exportAll(id, content.visibleSaveDirs(await store.listDirs()), db.allGames().filter(g => !content.hides(g)), res)
   })
   router.post('/users/:id/saves/import', saveImport('file', async (req, res) => {
-    const target = saveStores.of(Number(req.params.id))
+    const user = Number(req.params.id), target = saveStores.of(user)
+    const visibleGames = db.allGames().filter(g => !content.hides(g))
     if (!req.file) throw new HttpError(400, 'Upload a save folder zip')
     const entries = await readZipEntries(req.file.path, () => true, SAVES_ZIP)
     const files = [...entries].map(([path, data]) => {
       const rel = cleanRelPath(path), slash = rel.indexOf('/'), dir = rel.slice(0, slash)
       if (slash < 1 || !isSaveDirName(dir)) throw new HttpError(400, 'Zip entries must be inside save folders')
-      return { dir, file: rel.slice(slash + 1), data }
+      const dest = isProfileArchiveFolder(dir) ? saveStores.archiveDestination(user, dir, visibleGames) : { store: target, dir }
+      return { ...dest, file: rel.slice(slash + 1), data }
     })
     for (const f of files) {
       if (f.dir === 'tokens' && f.file === 'security_keys.txt') await target.mergeSecurityKeys(f.data.toString('utf-8'))
-      else await target.write(f.dir, f.file, f.data, { reason: 'user-import' })
+      else await f.store.write(f.dir, f.file, f.data, { reason: 'user-import' })
     }
     s.telemetry.feature('saveImports')
     res.json({ imported: files.length })

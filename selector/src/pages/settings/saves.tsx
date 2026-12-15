@@ -17,7 +17,7 @@ export function SavesPanel() {
   return (
     <section className="panel">
       <h2 className="h3" style={{ marginBottom: 6 }}>Saves</h2>
-      <p className="small muted">Every save, autosave and persistent change is stored on the server when the game writes it, with previous versions kept. Export everything as a zip that works with desktop Ren’Py, or bring in the saves from a computer.</p>
+      <p className="small muted">Every save, autosave and persistent change is stored on the server when the game writes it, with previous versions kept. Export all save folders and runtime profiles, or bring in saves from a computer. Use a single game’s export for desktop Ren’Py.</p>
       <div className="row wrap" style={{ marginTop: 12, gap: 8 }}>
         <Pill size="sm" icon={<Download />} href="/api/saves-export">
           Export all saves

@@ -133,7 +133,7 @@ export class SaveStore {
    * says what happened to the slot: a file `added`, one `replaced`, the server's copy `kept`, or
    * the same file `same` as was there.
    */
-  async write(saveDir: string, name: string, data: Buffer, opts: { mtimeMs?: number; reason?: SaveReason; base?: number; everyKind?: boolean; unanswered?: string; guard?: () => void } = {}): Promise<SaveFile & { outcome: WriteOutcome; conflict?: 'kept' | 'replaced' }> {
+  async write(saveDir: string, name: string, data: Buffer, opts: { mtimeMs?: number; reason?: SaveReason; base?: number; everyKind?: boolean; unanswered?: string; guard?: () => void; onlyIfMissing?: boolean } = {}): Promise<SaveFile & { outcome: WriteOutcome; conflict?: 'kept' | 'replaced' }> {
     const rel = cleanRelPath(name)
     if (isJunk(rel)) throw new HttpError(400, 'Refusing temporary file')
     if (data.length > SAVE_FILE_BYTES) throw new HttpError(413, 'Save file too large')
@@ -147,6 +147,7 @@ export class SaveStore {
         old = await readFile(full)
         oldMtime = Math.floor((await stat(full)).mtimeMs)
       } catch {}
+      if (old && opts.onlyIfMissing) return { name: rel, size: old.length, mtimeMs: oldMtime, outcome: 'kept' }
       if (old && old.equals(data)) {
         // The same bytes from a writer that tracks versions (a device, an import) never move the
         // server's time back: an older copy of the same save is still the same save.
@@ -358,13 +359,16 @@ export class SaveStore {
 
   // ---- export / import ----------------------------------------------------
 
-  async exportZip(saveDirs: string[], out: Writable, opts: { includeTokens?: boolean; names?: Record<string, string>; tokensStore?: SaveStore } = {}): Promise<void> {
+  async exportZip(saveDirs: string[], out: Writable, opts: { includeTokens?: boolean; names?: Record<string, string>; tokensStore?: SaveStore; additional?: Array<{ store: SaveStore; dir: string; name: string }> } = {}): Promise<void> {
     const zip = new yazl.ZipFile()
     zip.outputStream.pipe(out)
     for (const sd of saveDirs) {
       for (const f of await this.list(sd)) {
         zip.addFile(safeJoin(this.dir(sd), f.name), `${opts.names?.[sd] ?? sd}/${f.name}`, { mtime: new Date(f.mtimeMs) })
       }
+    }
+    for (const source of opts.additional ?? []) for (const f of await source.store.list(source.dir)) {
+      zip.addFile(safeJoin(source.store.dir(source.dir), f.name), source.name + '/' + f.name, { mtime: new Date(f.mtimeMs) })
     }
     if (opts.tokensStore) for (const f of await opts.tokensStore.list('tokens')) zip.addBuffer(await opts.tokensStore.read('tokens', f.name), `tokens/${f.name}`, { mtime: new Date(f.mtimeMs) })
     if (opts.includeTokens) {

@@ -378,6 +378,8 @@ export interface SaveImportIndex {
   dirs: Record<string, Record<string, { mtime: number; size: number }>>
   games: Record<string, { id: string; title: string }>
   catalog: Record<string, string>
+  /** Unambiguous desktop folder destinations, shown explicitly in the import preview. */
+  targets?: Record<string, string>
 }
 
 // ---- the server ----------------------------------------------------------------------------
