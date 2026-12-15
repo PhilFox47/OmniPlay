@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Manage personal story files on the game page and in the running player. Browse, download, edit, upload, rename, delete and restore allowed files without changing the shared installation. Keep revisions and conflict recovery copies.
+
 - Keep personal story files and deletions across Ren’Py sessions and devices for supported games. Use isolated save profiles, bounded overlays, checkpoint revisions and recovery history without modifying installed game archives.
 
 - Show exact total play time on every game page and let each person correct their own total. Recorded sessions remain unchanged and new play time counts from the corrected value.

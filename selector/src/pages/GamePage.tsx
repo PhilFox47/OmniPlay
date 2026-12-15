@@ -17,6 +17,7 @@ import GameTags from '../components/GameTags'
 import GameTime from '../components/GameTime'
 import SaveGallery from '../components/SaveGallery'
 import SaveProfiles from '../components/SaveProfiles'
+import PersonalGameFiles, { usePersonalGameFiles } from '../components/PersonalGameFiles'
 import { BetaBadge, Confirm, Empty, Menu, MenuItem, Spinner, Switch, errorText, useToast } from '../lantern/ui'
 import { api, del, post } from '../lib/api'
 import type { Game } from '@shared/api'
@@ -34,7 +35,7 @@ import { useAuth, useStaticDemo } from '../lib/auth'
 import { phoneLabel, stateLabel } from '../lib/tags'
 import Sheet from '../lantern/Sheet'
 
-type Tab = 'play' | 'saves' | 'walkthroughs' | 'files' | 'details' | 'manage'
+type Tab = 'play' | 'saves' | 'walkthroughs' | 'files' | 'personal-files' | 'details' | 'manage'
 
 export default function GamePage() {
   const auth = useAuth().data
@@ -43,6 +44,7 @@ export default function GamePage() {
   const { id: gameId = '' } = useParams()
   const { data: game, isLoading, error } = useGame(gameId)
   const { data: catalog } = useCatalog()
+  const personal = usePersonalGameFiles(gameId, auth?.user.id, !!game && isRenpy(game) && game.status === 'installed' && !!auth && !auth.demo && !staticDemo)
   // Manage saves in the player's menu lands here.
   const [tab, setTab] = useState<Tab>(() => (window.location.hash === '#saves' ? 'saves' : 'play'))
   const [picker, setPicker] = useState<ArtKind | null>(null)
@@ -173,6 +175,7 @@ export default function GamePage() {
             { value: 'play' as const, label: 'Play' },
             // Save slots and mods are Ren'Py's; other engines' games keep their saves themselves.
             ...(renpy ? [{ value: 'saves' as const, label: 'Saves' }] : []),
+            ...(personal.data?.available ? [{ value: 'personal-files' as const, label: 'Personal files' }] : []),
             { value: 'walkthroughs' as const, label: 'Walkthroughs' },
             ...(admin && renpy ? [{ value: 'files' as const, label: 'Mods and files' }] : []),
             { value: 'details' as const, label: 'Details' },
@@ -189,6 +192,7 @@ export default function GamePage() {
             <SaveGallery game={game} />
           </>
         )}
+        {auth && personal.data?.available && tab === 'personal-files' && <PersonalGameFiles key={game.id + ':' + auth.user.id} gameId={game.id} userId={auth.user.id} query={personal} onProfiles={() => setTab('saves')} />}
         {admin && renpy && tab === 'files' && <FileBrowser game={game} />}
         {tab === 'walkthroughs' && <Details game={game} section="walkthroughs" />}
         {tab === 'details' && <Details game={game} section="details" onChangeArt={noPicker ? undefined : setPicker} />}
