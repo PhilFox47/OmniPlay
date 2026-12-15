@@ -10,6 +10,7 @@ import { isPresplash } from '../pipeline/project.js'
 import { HttpError, assertSlug, cleanRelPath, isSlug } from '../util/paths.js'
 import { ARTEMIS_STORAGE_FILE, HTML_STORAGE_FILES } from '../shared/html.js'
 import { parseArtemisSnapshot } from '../saves/artemis.js'
+import { usesSaveProfile } from '../saves/profiles.js'
 import type { Services } from '../services.js'
 import type { OfflineManifest } from '../shared/api.js'
 import { parseGamePath, type GamePath } from './path.js'
@@ -57,7 +58,7 @@ export function createPlayRouter(s: Services): Router {
       presplash: presplash ?? `/engine/${game.engine}/${ENGINE_FILES.presplash}`,
       runtimeVersion,
       userId: accounts.current().id,
-      ...(cfg.saveIsolationPreview ? { saveProfile: s.saveStores.profile(accounts.current().id, game.id).profile.id } : {}),
+      ...(usesSaveProfile(cfg, game) ? { saveProfile: s.saveStores.profile(accounts.current().id, game.id).profile.id } : {}),
     })
     res.setHeader('Cache-Control', 'private, no-store')
     res.setHeader('Content-Security-Policy', frameAncestors)

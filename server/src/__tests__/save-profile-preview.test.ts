@@ -44,6 +44,13 @@ it('binds preview runtime routes to a profile and never accepts stale client wri
     expect(await modern.store.list(modern.dir)).toEqual([])
     cfg.saveIsolationPreview = false
     await put(modern.profile.id).expect(412)
+    db.updateGame('b', { separate_installation: 1 })
+    const copyUrl = '/api/saves/b/file?path=Shared/persistent'
+    await request(app).put(copyUrl).set('content-type', 'application/octet-stream').send(Buffer.from('stale')).expect(412)
+    await request(app).put(copyUrl).set('content-type', 'application/octet-stream').set('x-omniplay-save-profile', b.profile.id).send(Buffer.from('copy')).expect(200)
+    expect((await b.store.read(b.dir, 'persistent')).toString()).toBe('copy')
+    expect((await saveStores.of(1).read('Shared', 'persistent')).toString()).toBe('old')
+    expect((await a.store.read(a.dir, 'persistent')).toString()).toBe('new')
   } finally { db.close(); rmSync(root, { recursive: true, force: true }) }
 })
 

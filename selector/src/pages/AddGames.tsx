@@ -44,7 +44,7 @@ function Downloads() {
   const { data, isLoading, refetch, isFetching } = useArchives()
   const { data: sys } = useSystem()
   const { data: jobs } = useJobs()
-  const [installing, setInstalling] = useState<Archive | null>(null)
+  const [installing, setInstalling] = useState<{ archive: Archive; separate: boolean } | null>(null)
   if (isLoading) return <Spinner />
   const archives = data?.archives ?? []
   const job = (a: Archive) => activeJob(jobs?.jobs, a)
@@ -80,14 +80,14 @@ function Downloads() {
           <p className="small muted">Downloads you add show up here.</p>
         ) : (
           <>
-            {ready.length > 0 && <RowGroup title="Ready to install">{ready.map((a) => <ArchiveRow key={a.path} archive={a} job={job(a)} onInstall={() => setInstalling(a)} />)}</RowGroup>}
-            {installed.length > 0 && <RowGroup title="Installed">{installed.map((a) => <ArchiveRow key={a.path} archive={a} onInstall={() => setInstalling(a)} />)}</RowGroup>}
+            {ready.length > 0 && <RowGroup title="Ready to install">{ready.map((a) => <ArchiveRow key={a.path} archive={a} job={job(a)} onInstall={() => setInstalling({ archive: a, separate: false })} onCopy={() => setInstalling({ archive: a, separate: true })} />)}</RowGroup>}
+            {installed.length > 0 && <RowGroup title="Installed">{installed.map((a) => <ArchiveRow key={a.path} archive={a} onInstall={() => setInstalling({ archive: a, separate: false })} onCopy={() => setInstalling({ archive: a, separate: true })} />)}</RowGroup>}
             {others.length > 0 && (
               <details>
                 <summary className="small muted" style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', cursor: 'pointer' }}>
                   Other engines ({others.length})
                 </summary>
-                <RowGroup title="Other engines">{others.map((a) => <ArchiveRow key={a.path} archive={a} onInstall={() => setInstalling(a)} />)}</RowGroup>
+                <RowGroup title="Other engines">{others.map((a) => <ArchiveRow key={a.path} archive={a} onInstall={() => setInstalling({ archive: a, separate: false })} onCopy={() => setInstalling({ archive: a, separate: true })} />)}</RowGroup>
               </details>
             )}
           </>
@@ -110,7 +110,7 @@ function Downloads() {
           </div>
         )}
       </section>
-      {installing && <InstallDialog archive={installing} deletes={sys ? !sys.keepDownloads : false} onClose={() => setInstalling(null)} />}
+      {installing && <InstallDialog archive={installing.archive} initialSeparate={installing.separate} deletes={sys ? !sys.keepDownloads : false} onClose={() => setInstalling(null)} />}
     </div>
   )
 }
@@ -126,7 +126,7 @@ function RowGroup({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function ArchiveRow({ archive: a, job, onInstall }: { archive: Archive; job?: Job; onInstall: () => void }) {
+function ArchiveRow({ archive: a, job, onInstall, onCopy }: { archive: Archive; job?: Job; onInstall: () => void; onCopy: () => void }) {
   const qc = useQueryClient()
   const toast = useToast()
   const { data: games } = useGames()
@@ -155,6 +155,7 @@ function ArchiveRow({ archive: a, job, onInstall }: { archive: Archive; job?: Jo
   const foreign = engine && engine.family !== 'renpy' ? engine : null
   const unknown = info?.type === 'zip' && !info.layout && !engine
   const blocked = !a.installedAs && engine?.installable === false
+  const canCopy = !!(a.installedAs || a.existingGame) && (engine ? engine.family === 'renpy' : games?.find((g) => g.id === (a.installedAs ?? a.existingGame))?.family === 'renpy')
   const madeWith = foreign ? foreign.label : renpy && `Ren’Py ${renpy}`
   const meta = [bytes(a.size), madeWith, `Added ${ago(a.mtime)}`, title !== a.name && a.name].filter(Boolean).join(' · ')
   return (
@@ -199,6 +200,7 @@ function ArchiveRow({ archive: a, job, onInstall }: { archive: Archive; job?: Jo
                 {reinstall ? 'Reinstall' : updates ? 'Update' : 'Install'}
               </Pill>
             )}
+            {!blocked && canCopy && <Pill variant="s" size="sm" onClick={onCopy}>Install copy</Pill>}
             <ActionMenu trigger={(open) => <Pill size="sm" variant="q" icon={<MoreHorizontal />} onClick={open} aria-label={`Actions for ${a.name}`} />}>
               {(close) => (
                 <MenuItem icon={<Trash2 />} danger onClick={() => { close(); setConfirmDelete(true) }}>
@@ -246,15 +248,14 @@ function JobLine({ job }: { job: Job }) {
   )
 }
 
-function InstallDialog({ archive, deletes, onClose }: { archive: Archive; deletes: boolean; onClose: () => void }) {
+function InstallDialog({ archive, initialSeparate, deletes, onClose }: { archive: Archive; initialSeparate: boolean; deletes: boolean; onClose: () => void }) {
   const qc = useQueryClient()
   const toast = useToast()
   const { data: games } = useGames()
   const target = archive.installedAs ?? archive.existingGame ?? undefined
   const targetGame = games?.find((g) => g.id === target)
-  const { data: sys } = useSystem()
-  const [separate, setSeparate] = useState(false)
-  const canSeparate = !!sys?.saveIsolationPreview && !!target && (targetGame?.family === 'renpy' || archive.info?.engine?.family === 'renpy')
+  const [separate, setSeparate] = useState(initialSeparate)
+  const canSeparate = !!target && (archive.info?.engine ? archive.info.engine.family === 'renpy' : targetGame?.family === 'renpy')
   const title = archive.recipe?.title ?? archive.info?.title ?? archive.name
   const [reapply, setReapply] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -300,7 +301,7 @@ function InstallDialog({ archive, deletes, onClose }: { archive: Archive; delete
       <div className="stack" style={{ gap: 16 }}>
         <p className="small muted">
           From <span className="muted-2">{archive.name}</span> ({bytes(archive.size)}). It installs on the server; big games take a few minutes, and you can leave this page.
-          {deletes ? ' If uploaded through OmniPlay, the download is deleted after a successful install. Files copied in are kept.' : ''}
+          {separate ? ' The source download is kept.' : deletes ? ' If uploaded through OmniPlay, the download is deleted after a successful install. Files copied in are kept.' : ''}
         </p>
         {canSeparate && <Switch checked={separate} onChange={setSeparate} label="Install as a separate game" hint="Creates another installation with its own saves and persistent data." />}
         {target && !separate && <div className="notice amber">Replaces the installed version. Saves stay where they are.</div>}

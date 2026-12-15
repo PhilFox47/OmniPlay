@@ -31,7 +31,7 @@ export interface ImportParams {
   source: { kind: 'archive'; path: string }
   /** Install into this game (update or reinstall). */
   game?: string
-  /** Explicitly create another independent Ren'Py installation in the preview. */
+  /** Explicitly create another independent Ren'Py installation. */
   separate?: boolean
   recipeId?: string
   /** Engine version to build with instead of the recipe's or the newest matching one. */
@@ -66,9 +66,9 @@ export function existingGame(db: Db, game: string | undefined, recipeId: string 
   if (separate) return null
   if (game) return db.getGame(game)
   const byRecipe = recipeId ? db.gameByRecipe(recipeId) : null
-  if (byRecipe) return byRecipe
+  if (byRecipe && !byRecipe.separate_installation) return byRecipe
   if (!saveDir) return null
-  return db.gamesBySaveDir(saveDir).find((g) => !recipeId || !g.recipe_id || g.recipe_id === recipeId) ?? null
+  return db.gamesBySaveDir(saveDir).find((g) => !g.separate_installation && (!recipeId || !g.recipe_id || g.recipe_id === recipeId)) ?? null
 }
 
 export async function runImport(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise<unknown> {
@@ -98,7 +98,7 @@ export async function deleteSource(ctx: JobContext<ImportParams>, deps: ImportDe
 async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise<unknown> {
   const { cfg, db, builds, engines, catalog, content } = deps
   const p = ctx.params
-  if (p.separate && (!cfg.saveIsolationPreview || p.game)) throw new HttpError(409, 'Separate installations require the save isolation preview and no update target')
+  if (p.separate && p.game) throw new HttpError(409, 'Choose a separate installation or an update target, not both')
   const work = join(cfg.workDir, ctx.id)
   await rm(work, { recursive: true, force: true })
   await mkdir(work, { recursive: true })
@@ -141,7 +141,7 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
     } else throw new Error('Unsupported archive format (expected zip, 7z, rar or tar)')
     const layout = detectLayout(src.entries)
     if (!layout) {
-      if (p.separate) throw new HttpError(409, 'Separate installations in the preview are for Ren’Py games only')
+      if (p.separate) throw new HttpError(409, 'Separate installations are for Ren’Py games only')
       const other = await detectEngine(src.entries, null)
       if (other?.family === 'artemis' && other.installable && other.entry) {
         if (content.hidesRecipe(true)) throw new Error('This experimental game is hidden by the content settings.')
@@ -325,7 +325,7 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
     if (existing) db.updateGame(id, row)
     else {
       const title = meta.title || match?.recipe.title || id
-      db.insertGame({ id, title, ...row })
+      db.insertGame({ id, title, ...row, ...(p.separate ? { separate_installation: 1 } : {}) })
       if (p.separate) db.setSetting('omniplay:metadata:' + id, { title: `${title} (Copy ${id})`.slice(0, 200) })
     }
 
@@ -407,6 +407,7 @@ async function installHtml(
     ? match?.recipe.title ?? o.archiveName.replace(/\.[^.]+$/, '') : engine.title ?? title
   const saveDir = engine.family === 'artemis' ? artemisSaveDir(engine) : match?.recipe.saveDir ?? storyId(legacyTitle)
   const existing = existingGame(db, p.game, match?.recipe.id, saveDir)
+  if (existing?.separate_installation) throw new HttpError(409, 'Cannot replace an independent Ren’Py installation with another engine family')
   if (existing && (engine.family === 'artemis' || existing.family === 'artemis') && (existing.family !== engine.family || existing.save_dir !== saveDir)) throw new HttpError(409, 'Cannot replace another engine or trial identity')
   if (p.game && !existing) throw new HttpError(404, `Game ${p.game} not found`)
   const id = existing?.id ?? (match && !db.getGame(match.recipe.id) ? match.recipe.id : builds.uniqueId(title))

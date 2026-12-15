@@ -70,7 +70,7 @@ async function open(game) {
 try {
   for(const volume of volumes) docker('volume','create',volume)
   docker('run','--rm','--user','0:0',...mounts,'--entrypoint','sh',image,'-c','chown 1000:1000 /data /games')
-  docker('run','-d','--name',name,'--read-only','--tmpfs','/tmp:rw,mode=1777','-p','127.0.0.1::8080',...mounts,'-e','RENPLAY_AUTH=off','-e','RENPLAY_CATALOG_URLS=http://127.0.0.1:9/catalog','-e','RENPLAY_ENGINES_URL=http://127.0.0.1:9/engines',...(preview ? ['-e','OMNIPLAY_SAVE_ISOLATION_PREVIEW=1','-e','RENPLAY_KEEP_DOWNLOADS=true'] : []),image)
+  docker('run','-d','--name',name,'--read-only','--tmpfs','/tmp:rw,mode=1777','-p','127.0.0.1::8080',...mounts,'-e','RENPLAY_AUTH=off','-e','RENPLAY_CATALOG_URLS=http://127.0.0.1:9/catalog','-e','RENPLAY_ENGINES_URL=http://127.0.0.1:9/engines','-e','RENPLAY_KEEP_DOWNLOADS=true',...(preview ? ['-e','OMNIPLAY_SAVE_ISOLATION_PREVIEW=1'] : []),image)
   base='http://127.0.0.1:'+docker('port',name,'8080/tcp').split(':').pop()
   let online=false
   for(let i=0;i<90;i++){try{online=(await fetch(base+'/api/games')).ok;if(online)break}catch{}await sleep(1000)}
@@ -84,7 +84,7 @@ try {
   const second=await open(seven)
   assert.equal(await execute(second,'result = renpy.can_load("legacy-proof")'),true)
   await second.context().close()
-  if(preview) {
+  {
     const job=await api('/api/imports','POST',{source:{kind:'archive',path:seven.source.archive},separate:true})
     let copy
     for(let i=0;i<180;i++){

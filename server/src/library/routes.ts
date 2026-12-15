@@ -53,7 +53,7 @@ export function createLibraryRouter(deps: Services): Router {
       const s = parseJson<GameSource>(g.source, {})
       if (!s.archive) continue
       if (deps.content.hides(g)) hiddenSources.add(s.archive)
-      else installedBy.set(s.archive, g.id)
+      else if (!installedBy.has(s.archive) || (!g.separate_installation && db.getGame(installedBy.get(s.archive)!)?.separate_installation)) installedBy.set(s.archive, g.id)
     }
     const known = new Map(db.allArchives().map((a) => [a.path, a]))
     for (const k of known.keys()) if (!files.some((f) => f.rel === k)) db.deleteArchive(k)
@@ -138,7 +138,7 @@ export function createLibraryRouter(deps: Services): Router {
     if (!source || source.kind !== 'archive') throw new HttpError(400, 'source must be {kind:"archive",path}')
     const rel = cleanRelPath(source.path)
     if (b.separate !== undefined && typeof b.separate !== 'boolean') throw new HttpError(400, 'Separate must be true or false')
-    if (b.separate && (!cfg.saveIsolationPreview || b.game)) throw new HttpError(409, 'Separate installations require the save isolation preview and no update target')
+    if (b.separate && b.game) throw new HttpError(409, 'Choose a separate installation or an update target, not both')
     if (b.game !== undefined && b.game !== null && !isSlug(b.game)) throw new HttpError(400, 'Invalid game id')
     // `game` reinstalls into a game already in the library. Check it now: the install only gets
     // to it after unpacking, which takes an hour for a big game.

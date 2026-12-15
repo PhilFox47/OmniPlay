@@ -1,7 +1,13 @@
 import { randomBytes } from 'node:crypto'
-import type { Db } from '../db.js'
+import type { Db, GameRow } from '../db.js'
+import type { Config } from '../config.js'
 import { isRenpy } from '../shared/family.js'
 import { HttpError } from '../util/paths.js'
+
+/** A separate install must never silently fall back to the legacy shared save folder. */
+export function usesSaveProfile(cfg: Config, game: GameRow): boolean {
+  return isRenpy(game) && !!game.engine && (!!game.separate_installation || !!cfg.saveIsolationPreview)
+}
 
 export interface SaveProfile {
   id: string

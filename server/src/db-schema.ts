@@ -23,6 +23,7 @@ const SCHEMA = `
     screen_h      INTEGER NOT NULL DEFAULT 0,
     save_dir      TEXT NOT NULL DEFAULT '',
     installation_id TEXT NOT NULL DEFAULT '',
+    separate_installation INTEGER NOT NULL DEFAULT 0,
     source        TEXT NOT NULL DEFAULT '{}',
     build_options TEXT NOT NULL DEFAULT '{}',
     adult         INTEGER NOT NULL DEFAULT 0,

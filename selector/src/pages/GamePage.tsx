@@ -236,6 +236,7 @@ function Details({ game, section, onChangeArt }: { game: Game; section: 'details
   const pdfRef = useRef<HTMLInputElement>(null)
   const [confirm, setConfirm] = useState<null | 'uninstall' | 'forget' | 'download'>(null)
   const [reinstall, setReinstall] = useState(false)
+  const [installCopy, setInstallCopy] = useState(false)
   const [reapply, setReapply] = useState(true)
   const [reinstallEngine, setReinstallEngine] = useState('')
   const refresh = () => {
@@ -417,9 +418,12 @@ function Details({ game, section, onChangeArt }: { game: Game; section: 'details
             <p className="small muted" style={{ marginBottom: 12 }}>Reinstall and uninstall keep your saves, mods and walkthrough. Removing a game from the library keeps its saves.</p>
             <div className="actions">
               {game.canReinstall && (
-                <Pill size="sm" icon={<RefreshCw />} onClick={() => setReinstall(true)}>
+                <Pill size="sm" icon={<RefreshCw />} onClick={() => { setInstallCopy(false); setReinstall(true) }}>
                   {game.status === 'installed' ? 'Reinstall' : 'Install'}
                 </Pill>
+              )}
+              {game.canReinstall && isRenpy(game) && (
+                <Pill size="sm" variant="s" onClick={() => { setInstallCopy(true); setReinstall(true) }}>Install copy</Pill>
               )}
               {game.canReinstall && (
                 <Pill size="sm" variant="q" onClick={() => setConfirm('download')}>
@@ -441,20 +445,22 @@ function Details({ game, section, onChangeArt }: { game: Game; section: 'details
       <Sheet
         open={reinstall}
         onClose={() => setReinstall(false)}
-        title={`${game.status === 'installed' ? 'Reinstall' : 'Install'} ${game.title}`}
+        title={installCopy ? `Install a copy of ${game.title}` : `${game.status === 'installed' ? 'Reinstall' : 'Install'} ${game.title}`}
         footer={
           <Pill
             variant="p"
             onClick={async () => {
               setReinstall(false)
-              await act(() => post(`/api/games/${game.id}/reinstall`, { reapplyMods: reapply, ...(reinstallEngine ? { engine: reinstallEngine } : {}) }), 'Installing in the background')
+              const engine = reinstallEngine || game.engine || undefined
+              if (installCopy) await act(() => post('/api/imports', { source: { kind: 'archive', path: game.source.archive }, separate: true, ...(engine ? { engine } : {}) }), 'Installing copy')
+              else await act(() => post(`/api/games/${game.id}/reinstall`, { reapplyMods: reapply, ...(reinstallEngine ? { engine: reinstallEngine } : {}) }), 'Installing in the background')
             }}
           >
-            Start
+            {installCopy ? 'Install copy' : 'Start'}
           </Pill>
         }
       >
-        <p className="small muted" style={{ marginBottom: 16 }}>Rebuilds the game from {game.source.archive}. Saves are not touched.</p>
+        <p className="small muted" style={{ marginBottom: 16 }}>{installCopy ? 'Creates a new installation with its own saves and persistent data. The original game is not changed.' : `Rebuilds the game from ${game.source.archive}. Saves are not touched.`}</p>
         {isRenpy(game) && <div className="stack" style={{ marginBottom: 16 }}>
           <span className="label">Browser runtime</span>
           <Seg value={reinstallEngine} onChange={setReinstallEngine} scroll options={[
@@ -464,7 +470,7 @@ function Details({ game, section, onChangeArt }: { game: Game; section: 'details
           ]} />
           <p className="xs muted">Legacy mode is experimental. Back up your saves before changing Python generations. Old saves may be incompatible.</p>
         </div>}
-        {game.mods.files > 0 && <Switch checked={reapply} onChange={setReapply} label="Re-apply my mods" hint="Off moves your mod files aside instead of applying them to the fresh install." />}
+        {!installCopy && game.mods.files > 0 && <Switch checked={reapply} onChange={setReapply} label="Re-apply my mods" hint="Off moves your mod files aside instead of applying them to the fresh install." />}
       </Sheet>
 
       <Confirm

@@ -10,6 +10,7 @@ import { cachedSaveMeta, cachedSceneHash } from './cache.js'
 import { createSavesImportRouter } from './import-routes.js'
 import { SHARED_DIRS, type SaveStore } from './store.js'
 import { folderKey } from './folders.js'
+import { usesSaveProfile } from './profiles.js'
 import { ARTEMIS_STORAGE_FILE } from '../shared/html.js'
 import { parseArtemisSnapshot } from './artemis.js'
 import type { Services } from '../services.js'
@@ -50,7 +51,7 @@ function gameSaves(s: Services): Router {
   }
 
   const scope = (g: GameRow) => {
-    if (s.cfg.saveIsolationPreview && isRenpy(g) && g.engine) return saveStores.profile(me(), g.id)
+    if (usesSaveProfile(s.cfg, g)) return saveStores.profile(me(), g.id)
     return { profile: null, store: s.saves, dir: g.save_dir, noteDir: g.save_dir }
   }
   const runtimeScope = (req: Request, g: GameRow) => {

@@ -58,6 +58,8 @@ export interface GameRow {
   save_dir: string
   /** Stable installation identity, independent of the reusable library slug. */
   installation_id?: string
+  /** Independent copy, with its own save profiles even outside the preview. */
+  separate_installation?: number
   source: string
   build_options: string
   created_at: string
@@ -168,7 +170,7 @@ export class Db {
   }
 
   gameBySaveDir(saveDir: string): GameRow | null {
-    return (this.raw.prepare('SELECT * FROM games WHERE save_dir = ? LIMIT 1').get(saveDir) as unknown as GameRow) ?? null
+    return (this.raw.prepare('SELECT * FROM games WHERE save_dir = ? ORDER BY separate_installation, created_at, id LIMIT 1').get(saveDir) as unknown as GameRow) ?? null
   }
 
   gamesBySaveDir(saveDir: string): GameRow[] {
@@ -176,7 +178,7 @@ export class Db {
   }
 
   gameByRecipe(recipeId: string): GameRow | null {
-    return (this.raw.prepare('SELECT * FROM games WHERE recipe_id = ? LIMIT 1').get(recipeId) as unknown as GameRow) ?? null
+    return (this.raw.prepare('SELECT * FROM games WHERE recipe_id = ? ORDER BY separate_installation, created_at, id LIMIT 1').get(recipeId) as unknown as GameRow) ?? null
   }
 
   // ---- jobs --------------------------------------------------------------
