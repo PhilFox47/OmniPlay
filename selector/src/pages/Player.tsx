@@ -185,6 +185,9 @@ export default function Player() {
           lastEmbedSync.current = d.lastSync
           setSync({ pending: d.pending, online: d.online, lastSync: d.lastSync })
           break
+        case 'renplay:project-warning':
+          toast('Activate isolated saves in Save profiles to keep this game’s personal files across sessions.', 'info')
+          break
         case 'renplay:info':
           if (Array.isArray(d.screen) && d.screen[0]) setScreenSize([d.screen[0], d.screen[1]])
           break

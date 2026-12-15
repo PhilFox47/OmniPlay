@@ -191,11 +191,16 @@
     C.prototype.__renplayUploads = true
   })
 
+  var project = cfg.projectFiles && cfg.projectFiles !== 'needs-profile' && cfg.saveProfile ? projectFilesRuntime(cfg.projectFiles, {
+    api: API, state: state, idbTx: idbTx, decode: b64ToBytes, status: status, pump: pump, scheduleScan: scheduleScan,
+    signedOut: function () { return signedOut }
+  }) : null
+
   // ---------------------------------------------------------------- messaging
 
   function status() {
     post('sync', {
-      pending: state.queue.size + (state.inflight ? 1 : 0),
+      pending: state.queue.size + (state.inflight ? 1 : 0) + (project && project.pending() ? 1 : 0),
       online: state.online,
       lastSync: state.lastSync,
       saveDir: state.saveDir,
@@ -442,6 +447,7 @@
   /** Compares ~/.renpy with what the server has and queues the differences. */
   function scan() {
     if (!state.ready || typeof FS === 'undefined') return
+    if (project) project.capture()
     var seen = new Set()
     var files = walk(HOME, '', [])
     for (var i = 0; i < files.length; i++) {
@@ -472,6 +478,7 @@
         enqueue(path, null, Date.now())
       }
     })
+    if (project) project.kick()
   }
 
   /** The server version this device last saw, 0 for none, or null when that is not known. */
@@ -529,6 +536,7 @@
   }
 
   function pump() {
+    if (project && !project.canUpload()) { project.kick(); status(); return }
     if (signedOut || state.inflight || !state.queue.size) {
       status()
       return
@@ -545,31 +553,39 @@
     var base = item.base !== undefined ? item.base : currentBase(path)
     if (base !== null) headers['x-base'] = String(base)
     if (state.unanswered.has(path)) headers['x-unanswered'] = state.unanswered.get(path)
+    if (project) Object.assign(headers, project.headers())
     var req = item.data
       ? fetch(url, { method: 'PUT', body: item.data, headers: headers })
-      : fetch(url, { method: 'DELETE', headers: base !== null ? { 'x-base': String(base) } : {} })
+      : fetch(url, { method: 'DELETE', headers: Object.assign(base !== null ? { 'x-base': String(base) } : {}, project ? project.headers() : {}) })
     var sentHash = item.data ? hash(item.data) : null
     req
       .then(function (r) {
         // 409 on a delete: another device saved the file since, so it stays and comes back here.
         var deleteKept = !item.data && r.status === 409
+        if (project && (r.status === 409 || r.status === 412 || r.status === 422)) {
+          project.fail(Error('A related save needs recovery. The local copy is kept.'))
+          throw Error('HTTP ' + r.status)
+        }
         if (!r.ok && !deleteKept && !(r.status === 404 && !item.data && !cfg.saveProfile)) throw new Error('HTTP ' + r.status)
         state.online = true
         state.failures = 0
         state.lastSync = Date.now()
         state.unanswered.delete(path)
         if (!item.data) {
-          idbMarkSynced(path, item.mtime)
           state.base.delete(path)
-          if (deleteKept) return r.json().then(function (answer) { onConflict(path, answer, null) }, function () {})
-          return
+          if (deleteKept) { idbMarkSynced(path, item.mtime); return r.json().then(function (answer) { onConflict(path, answer, null) }, function () {}) }
+          return idbMarkSynced(path, item.mtime)
         }
         return r.json().then(function (answer) {
+          if (project && answer && answer.conflict) {
+            project.fail(Error('A related save changed on another device. Both copies are kept.'))
+            throw Error('Save conflict')
+          }
           if (answer && answer.mtime) state.base.set(path, answer.mtime)
-          idbMarkSynced(path, item.mtime, answer && answer.mtime)
           if (answer && answer.conflict) onConflict(path, answer, sentHash)
+          return idbMarkSynced(path, item.mtime, answer && answer.mtime)
         }, function () {
-          idbMarkSynced(path, item.mtime)
+          return idbMarkSynced(path, item.mtime)
         })
       })
       .catch(function (e) {
@@ -586,7 +602,8 @@
         if (!state.online) {
           status()
           setTimeout(pump, Math.min(30000, 1000 * Math.pow(2, Math.min(5, state.failures))))
-        } else pump()
+        } else if (project && !state.queue.size) project.kick()
+        else pump()
       })
   }
 
@@ -595,8 +612,9 @@
     return new Promise(function (resolve) {
       var start = Date.now()
       ;(function wait() {
-        if ((!state.queue.size && !state.inflight) || Date.now() - start > (timeoutMs || 8000)) {
-          resolve(!state.queue.size && !state.inflight)
+        var done = !state.queue.size && !state.inflight && !(project && project.pending())
+        if (done || Date.now() - start > (timeoutMs || 8000)) {
+          resolve(done)
           return
         }
         setTimeout(wait, 100)
@@ -608,13 +626,18 @@
 
   function boot() {
     var server = null
-    return fetchJSON(API + '/boot', { cache: 'no-store' }, 3)
+    return (project ? project.bootRequest() : fetchJSON(API + '/boot', { cache: 'no-store' }, 3))
       .then(function (b) {
-        if (cfg.saveProfile && b.profile !== cfg.saveProfile) throw new Error('Save profile changed')
+        if (cfg.saveProfile && b.profile !== cfg.saveProfile) {
+          var mismatch = new Error('Save profile changed')
+          mismatch.status = 412
+          throw mismatch
+        }
         server = b
         state.baseKnown = true
       })
       .catch(function (e) {
+        if (project && e.status && e.status < 500) throw e
         console.warn('[renplay] save server unreachable, using the local copy', e)
         state.online = false
       })
@@ -622,6 +645,7 @@
         return idbAll()
       })
       .then(function (local) {
+        if (project) project.acceptBoot(server, local)
         var serverFiles = new Map()
         if (server) {
           if (server.saveDir) state.saveDir = server.saveDir
@@ -666,9 +690,21 @@
             state.queue.set(e.path, { data: null, mtime: e.mtime, base: e.base === undefined ? null : e.base })
           }
         })
+        // For mutable projects, cache the boot snapshot and the regular save
+        // mirror together. An offline reload must see both or neither.
+        var mirrored = project && server ? idbTx('readwrite', function (store) {
+          var dirty = new Set(local.filter(function (e) { return !e.synced }).map(function (e) { return e.path }))
+          local.forEach(function (e) { if (e.synced && !serverFiles.has(e.path)) store.delete(localKey(e.path)) })
+          serverFiles.forEach(function (f, path) {
+            if (!dirty.has(path)) store.put({ key: localKey(path), userId: cfg.userId, profile: cfg.saveProfile, game: cfg.id, path: path, data: b64ToBytes(f.data), mtime: f.mtime, synced: 1, base: f.mtime })
+          })
+          store.put(project.entry())
+        }) : Promise.resolve()
+        return mirrored.then(function () {
         state.ready = true
         log('saves ready', { saveDir: state.saveDir, files: serverFiles.size, lazy: state.lazy.size, queued: state.queue.size })
         pump()
+        })
       })
   }
 
@@ -742,6 +778,7 @@
     } catch (e) {
       console.warn('[renplay] FS speedups not applied', e)
     }
+    if (project) project.installHooks()
     // Keep ~/.renpy in memory; renplay replaces IDBFS with the server.
     var origMount = FS.mount
     FS.mount = function (type, opts, mountpoint) {
@@ -770,14 +807,14 @@
       removeDependency('renplay-caches')
     })
     addDependency('renplay-saves')
-    boot()
-      .catch(function (e) {
-        console.error('[renplay] save restore failed', e)
-        state.ready = true
-      })
-      .then(function () {
-        removeDependency('renplay-saves')
-      })
+    boot().then(function () {
+      removeDependency('renplay-saves')
+    }).catch(function (e) {
+      console.error('[renplay] save restore failed', e)
+      if (project) { project.fail(e); return }
+      state.ready = true
+      removeDependency('renplay-saves')
+    })
   }
 
   // ---------------------------------------------------------------- engine
@@ -971,6 +1008,7 @@
 
   /** Called as Ren'Py starts loading scripts, after game.zip is unpacked. */
   function restoreScripts() {
+    if (project) project.restore()
     scriptsLoadedAt = Date.now()
     // game.zip is in, whatever its download reported: what follows is Ren'Py loading the game.
     loading.zipDone = true
@@ -1595,6 +1633,8 @@
     var errors = cfg.legacy ? legacyErrors(Module, function () { window.atExit() }) : null
     var origPresplashEnd = window.presplashEnd
     window.presplashEnd = function () {
+      if (project && !project.applied()) { project.fail(Error('The engine did not restore project files before game code.')); return }
+      if (cfg.projectFiles === 'needs-profile') post('project-warning')
       if (errors) errors.ready()
       if (origPresplashEnd) origPresplashEnd()
       post('ready')
@@ -1645,6 +1685,7 @@
     pacing: pacing,
     flush: flush,
     scan: scan,
+    ...(project ? { project: { applied: project.applied, pending: project.pending } } : {}),
     loadSlot: loadSlot,
     autosave: autosave,
   }
