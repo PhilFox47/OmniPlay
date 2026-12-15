@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Fix rejected save imports sometimes blocking the next upload while temporary files are removed.
+
 - Add direct imports into selected runtime profiles, recovery ZIP exports and a backup restoration round-trip test.
 
 - Default new Ren’Py installations to isolated profiles. Allow a previously populated profile to be activated without replacing it. Export legacy files and preserve legacy history in daily backups. Report refused loads without swallowing Ren’Py control-flow exceptions.

@@ -20,6 +20,7 @@ export function saveImport(field: 'file' | 'files', handler: (req: Request, res:
     if (Number(req.get('content-length')) > IMPORT_MAX_BYTES + (1 << 20)) return next(new HttpError(413, 'Save import too large'))
     active++
     let directory = ''
+    let failure: { error: unknown } | undefined
     try {
       directory = await mkdtemp(join(tmpdir(), 'renplay-save-import-'))
       let total = 0, index = 0
@@ -38,10 +39,13 @@ export function saveImport(field: 'file' | 'files', handler: (req: Request, res:
       const upload = multer({ storage, limits: { fileSize: SAVE_FILE_BYTES, files: field === 'file' ? 1 : 200, fields: opts.fields ?? 0, parts: 201 + (opts.fields ?? 0), fieldNameSize: 100, headerPairs: 100 } })
       await new Promise<void>((resolve, reject) => (field === 'file' ? upload.single(field) : upload.array(field))(req, res, (error) => error ? reject(error) : resolve()))
       await handler(req, res)
-    } catch (error) { next(error) }
+    } catch (error) { failure = { error } }
     finally {
       try { if (directory) await rm(directory, { recursive: true, force: true }) }
+      catch (error) { failure ??= { error } }
       finally { active-- }
     }
+    // Release the import budget before reporting failure, so sequential retries do not race cleanup.
+    if (failure) next(failure.error)
   }
 }

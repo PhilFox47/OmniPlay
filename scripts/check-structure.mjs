@@ -55,7 +55,8 @@ const LARGER = {
 // Profile-aware import and cross-store copy tests.
 // Default profile activation, existing profile adoption, safe loads, account copying and logical sync addresses.
 // Reconstruct both runtime profiles and history from an actual backup and its library database.
-const TEST_LINES = 16540
+// A blocked cleanup regression test protects the shared save-import concurrency budget.
+const TEST_LINES = 16580
 const TEST_ROOM = 100
 
 const problems = []
