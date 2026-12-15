@@ -1,6 +1,7 @@
 // Real packaged runtime, normal ZIP import, genuine Python 2 execution and server save roundtrip.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { deflateSync } from 'node:zlib'
 import { createRequire } from 'node:module'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { chromium } from '../../server/node_modules/playwright/index.mjs'
@@ -137,6 +138,94 @@ async function verifyLiveFiles(game) {
   assert.equal(await frame.evaluate(()=>window.__renplayRuntime.flush(10000)),true)
   await page.context().close()
 }
+// Small, original synthetic projects, not redistributed DDLC assets.
+function fixtureRpa(files) {
+  const index=[Buffer.from([0x80,2,0x7d,0x28])], data=[]
+  let position=34
+  const integer=(n)=>{const b=Buffer.alloc(4);b.writeInt32LE(n);return b}
+  for(const [name,value] of Object.entries(files)) {
+    const key=Buffer.from(name), body=Buffer.from(value)
+    index.push(Buffer.from([0x58]),integer(key.length),key,Buffer.from([0x5d,0x28,0x4a]),integer(position),Buffer.from([0x4a]),integer(body.length),Buffer.from([0x43,0,0x87,0x65]))
+    data.push(body)
+    position+=body.length
+  }
+  index.push(Buffer.from([0x75,0x2e]))
+  return Buffer.concat([Buffer.from('RPA-3.0 '+position.toString(16).padStart(16,'0')+' 00000000\n'),...data,deflateSync(Buffer.concat(index))])
+}
+async function uploadConversionZip(name, entries) {
+  const zip=new ZipFile()
+  for(const [path,data] of Object.entries(entries)) zip.addBuffer(Buffer.from(data),path)
+  zip.end()
+  const chunks=[]
+  for await(const chunk of zip.outputStream) chunks.push(chunk)
+  const data=Buffer.concat(chunks)
+  const upload=await api('/api/uploads','POST',{name,size:data.length})
+  await api('/api/uploads/'+upload.id+'?offset=0','PUT',data,true)
+  return (await api('/api/uploads/'+upload.id+'/complete','POST',{})).path
+}
+async function waitConversion(job,title) {
+  for(let i=0;i<180;i++) {
+    const entry=(await api('/api/jobs')).jobs.find(j=>j.id===job.jobId)
+    if(entry && ['failed','error','cancelled','interrupted'].includes(entry.status)) throw Error(JSON.stringify(entry))
+    const game=(await api('/api/games')).games.find(g=>g.title===title)
+    if(entry?.status==='done' && game?.status==='installed') return game
+    await sleep(1000)
+  }
+  throw Error('Conversion install timed out: '+title)
+}
+async function verifyConversions() {
+  const originalTitle='Doki Doki Literature Club (Conversion Fixture)', classicTitle='OmniPlay Classic Conversion', modernTitle='OmniPlay Modern Conversion'
+  const options=(title)=>'define config.name = "'+title+'"\ndefine config.save_directory = "OmniPlay-Conversion-Shared"\ndefine config.screen_width = 640\ndefine config.screen_height = 360\n'
+  const script='default proof = 0\nlabel main_menu:\n    return\nlabel start:\n    "Conversion fixture."\n    $ renpy.pause(hard=True)\n    return\n'
+  const originalPath=await uploadConversionZip('conversion-original.zip',{
+    'Original/renpy/__init__.py':'version_tuple = (7, 4, 11, 2)\n',
+    'Original/renpy/vc_version.py':"version = '7.4.11.2'\n",
+    'Original/lib/windows-i686/python27.dll':'version marker',
+    ...Object.fromEntries(['monika','sayori','natsuki','yuri'].map(n=>['Original/characters/'+n+'.chr',n])),
+    'Original/game/audio.rpa':fixtureRpa({'audio/base.txt':'base audio'}),
+    'Original/game/fonts.rpa':fixtureRpa({'fonts/base.txt':'base font'}),
+    'Original/game/images.rpa':fixtureRpa({'images/proof.txt':'original image'}),
+    'Original/game/scripts.rpa':fixtureRpa({'options.rpy':options(originalTitle),'script.rpy':script}),
+  })
+  const original=await waitConversion(await api('/api/imports','POST',{source:{kind:'archive',path:originalPath}}),originalTitle)
+  const classicPath=await uploadConversionZip('conversion-classic.zip',{
+    'Classic/scripts.rpa':fixtureRpa({'options.rpy':options(classicTitle),'script.rpy':script,'images/proof.txt':'classic override'}),
+  })
+  const conversion={kind:'ddlc',baseArchive:originalPath,strategy:'auto'}
+  const classic=await waitConversion(await api('/api/imports','POST',{source:{kind:'archive',path:classicPath},conversion}),classicTitle)
+  assert.equal(classic.engine,'7.8.7')
+  assert.equal(classic.source.conversion.strategy,'overlay')
+  assert.notEqual(classic.id,original.id)
+  const legacy=await open(classic,true)
+  assert.equal(await execute(legacy,'result = renpy.file("images/proof.txt").read().decode("ascii")'),'classic override')
+  assert.equal(await execute(legacy,'result = renpy.file("fonts/base.txt").read().decode("ascii")'),'base font')
+  assert.equal(await execute(legacy,'renpy.take_screenshot()\nrenpy.save("conversion-proof")\nresult = renpy.can_load("conversion-proof")'),true)
+  assert.equal(await legacy.evaluate(()=>window.__renplayRuntime.flush(10000)),true)
+  await legacy.context().close()
+  const modernPath=await uploadConversionZip('conversion-modern.zip',{
+    'Modern/game/options.rpy':options(modernTitle),
+    'Modern/game/script.rpy':script,
+    'Modern/renpy/vc_version.py':"version = '8.5.3'\n",
+    'Modern/lib/py3-windows-x86_64/python3.dll':'version marker',
+  })
+  const modern=await waitConversion(await api('/api/imports','POST',{source:{kind:'archive',path:modernPath},conversion}),modernTitle)
+  assert.equal(modern.engine,'8.5.3')
+  assert.equal(modern.source.conversion.strategy,'assets')
+  const current=await open(modern,true)
+  assert.equal(await execute(current,'result = renpy.file("images/proof.txt").read().decode("ascii")'),'original image')
+  assert.equal(await execute(current,'result = renpy.can_load("conversion-proof")'),false)
+  await current.context().close()
+  const rebuilt=await waitConversion(await api('/api/games/'+classic.id+'/reinstall','POST',{}),classicTitle)
+  assert.equal(rebuilt.id,classic.id)
+  const reopened=await open(rebuilt,true)
+  assert.equal(await execute(reopened,'result = renpy.can_load("conversion-proof")'),true)
+  await reopened.context().close()
+  assert.equal((await api('/api/games/'+original.id)).game.playUrl,original.playUrl)
+  assert.equal((await api('/api/games/'+modern.id)).game.playUrl,modern.playUrl)
+  const deletion=await fetch(base+'/api/archives?path='+encodeURIComponent(originalPath),{method:'DELETE'})
+  assert.equal(deletion.status,409)
+  console.log('DDLC-style classic and modern conversion install, archive precedence, browser execution, save isolation and reinstall verified.')
+}
 async function verifyPlayTime(game) {
   const url=base+'/game/'+game.id
   const desktop=await browser.newPage({viewport:{width:1280,height:800}})
@@ -228,6 +317,7 @@ try {
     assert.equal(await returned.evaluate(()=>window.__renplayRuntime.loadSlot('legacy-proof')),true)
     await returned.context().close()
     console.log('Native Ren’Py 7 to 8 to 7 save profile round-trip verified.')
+    await verifyConversions()
   } else {
   const seven=await fixture(7)
   await api('/api/games/'+seven.id+'/play-time','PUT',{seconds:7200,expectedSeconds:0})
