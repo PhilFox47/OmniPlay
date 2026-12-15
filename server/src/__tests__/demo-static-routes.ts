@@ -36,6 +36,7 @@ export const DEMO_ROUTES = {
     'DELETE /me/sessions/:id', 'DELETE /me/tokens/:id', 'DELETE /system/storage/saves/:folder', 'DELETE /uploads/:id', 'DELETE /users/:id', 'GET /archives', 'GET /games/:id/files',
     'GET /games/:id/files/raw', 'GET /games/:id/recipe', 'GET /jobs', 'GET /jobs/:id/log', 'GET /me/identities', 'GET /me/sessions', 'GET /me/tokens',
     'GET /metrics', 'GET /system', 'GET /system/backups', 'GET /system/backups/:name', 'GET /system/storage', 'GET /uploads/:id', 'GET /users',
+    'GET /:id/project', 'GET /:id/project/recovery', 'POST /:id/project/manage', 'POST /:id/project/presence',
     'POST /:id/project/prepare', 'POST /:id/project/commit', 'POST /:id/project/reset', 'POST /:id/profile/migrate', 'GET /users/:id/saves/export', 'POST /', 'POST /:id/copy', 'POST /:id/import', 'POST /:id/save-dir', 'POST /:id/sync', 'POST /:id/sync/download', 'POST /archives/hash',
     'POST /archives/inspect', 'POST /catalog/refresh', 'POST /games/:id/art/upload', 'POST /games/:id/files/apply', 'POST /games/:id/files/reset',
     'POST /games/:id/files/revert', 'POST /games/:id/files/upload', 'POST /games/:id/reinstall', 'POST /games/:id/safe',

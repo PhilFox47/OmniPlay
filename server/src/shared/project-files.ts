@@ -70,3 +70,38 @@ export interface ProjectFilesPrepare {
   expectedRevision: number
   changes: ProjectFileChange[]
 }
+
+export interface PersonalFile {
+  path: string
+  original: string | null
+  data: string | null
+}
+export type PersonalFileEdit =
+  | { kind: 'write'; path: string; data: string }
+  | { kind: 'delete' | 'restore'; path: string }
+  | { kind: 'rename'; path: string; to: string }
+
+export interface PersonalFilesView {
+  policy: ProjectFilesPolicy
+  revision: number
+  files: PersonalFile[]
+}
+export interface ProjectRecoveryEntry {
+  kind: 'history' | 'conflicts'
+  id: string
+  revision: number
+  baseBuild: string
+  changes: number
+}
+export interface PersonalFilesResponse {
+  available: boolean
+  profile?: string
+  baseBuild?: string
+  previousBase?: string
+  revision?: number
+  active?: boolean
+  pending?: boolean
+  needsProfile?: boolean
+  view?: PersonalFilesView
+  recovery?: ProjectRecoveryEntry[]
+}

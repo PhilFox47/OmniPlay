@@ -2,7 +2,7 @@ import { lstat, readFile, readdir, unlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { HttpError } from '../util/paths.js'
 import { sha1, writeFileAtomic } from '../util/fsx.js'
-import { PROJECT_FILES_LIMITS, projectPathAllowed, type ProjectFileChange, type ProjectFilesBoot, type ProjectFilesPolicy, type ProjectFilesSnapshot } from '../shared/project-files.js'
+import { PROJECT_FILES_LIMITS, projectPathAllowed, type ProjectFileChange, type ProjectRecoveryEntry, type ProjectFilesBoot, type ProjectFilesPolicy, type ProjectFilesSnapshot } from '../shared/project-files.js'
 import type { SaveStore } from './store.js'
 
 interface Checkpoint {
@@ -19,6 +19,10 @@ interface Journal {
   saveFingerprint?: string
 }
 
+// Runtime presence is advisory across a network outage. The journal revision
+// remains the authority for writes, including stale offline checkpoints.
+const sessions = new Map<string, Map<string, number>>()
+const SESSION_TTL = 50_000
 const MAX_HISTORY = 10
 const MAX_CONFLICTS = 8
 const MAX_JOURNAL_BYTES = 3 * 1024 * 1024
@@ -150,10 +154,101 @@ export class ProjectFilesStore {
     })
   }
 
+  private liveSessions(): Map<string, number> {
+    const now = Date.now()
+    for (const [root, items] of sessions) {
+      for (const [id, until] of items) if (until <= now) items.delete(id)
+      if (!items.size) sessions.delete(root)
+    }
+    return sessions.get(this.root) ?? new Map()
+  }
+
+  private assertClosed(): void {
+    if (this.liveSessions().size) throw new HttpError(409, 'Close the running game on all devices before editing its files here')
+  }
+
+  /** Called under the same lock as edits and boot. Session IDs are random,
+   * and the route resolves the account and profile before reaching here. */
+  private presenceLocked(id: string, close: boolean): void {
+    if (!idValid(id)) throw new HttpError(400, 'Invalid project session')
+    const live = this.liveSessions()
+    if (close) live.delete(id)
+    else {
+      if (!live.has(id) && live.size >= 16) throw new HttpError(409, 'Too many open game sessions')
+      live.set(id, Date.now() + SESSION_TTL)
+    }
+    if (live.size) sessions.set(this.root, live)
+    else sessions.delete(this.root)
+  }
+
+  async presence(id: string, close: boolean): Promise<void> {
+    await this.saves.withFolder(this.dir, async () => this.presenceLocked(id, close))
+  }
+
+  private async recoveryCopy(kind: unknown, id: unknown): Promise<{ baseBuild: string; changes: ProjectFileChange[]; revision: number }> {
+    if ((kind !== 'history' && kind !== 'conflicts') || typeof id !== 'string' ||
+        !(kind === 'history' ? /^\d{16}$/.test(id) : idValid(id))) throw new HttpError(400, 'Invalid project recovery copy')
+    const folder = join(this.root, kind)
+    await this.checkDirectory(folder)
+    const raw = await this.read(join(folder, id + '.json'))
+    if (raw === null) throw new HttpError(404, 'Project recovery copy not found')
+    const copy = JSON.parse(raw)
+    const revision = kind === 'history' ? copy.revision : copy.expectedRevision
+    if (copy.format !== 1 || !baseValid(copy.baseBuild) || !revisionValid(revision) || !Array.isArray(copy.changes)) throw new HttpError(409, 'Invalid project recovery copy')
+    return { baseBuild: copy.baseBuild, changes: copy.changes, revision }
+  }
+
+  async recovery(kind: unknown, id: unknown) {
+    return this.saves.withFolder(this.dir, async () => {
+      await this.checkRoot()
+      return this.recoveryCopy(kind, id)
+    })
+  }
+
+  async management() {
+    return this.saves.withFolder(this.dir, async () => {
+      const record = await this.load(true)
+      const recovery: ProjectRecoveryEntry[] = []
+      for (const kind of ['history', 'conflicts'] as const) {
+        const folder = join(this.root, kind)
+        await this.checkDirectory(folder)
+        const names = await readdir(folder).catch((e: NodeJS.ErrnoException) => {
+          if (e.code === 'ENOENT') return []
+          throw e
+        })
+        for (const name of names.sort().reverse()) {
+          if (!(kind === 'history' ? /^\d{16}\.json$/.test(name) : /^[a-f0-9]{32}\.json$/.test(name))) continue
+          const id = name.slice(0, -5)
+          const copy = await this.recoveryCopy(kind, id)
+          recovery.push({ kind, id, revision: copy.revision, baseBuild: copy.baseBuild, changes: copy.changes.length })
+        }
+      }
+      return { snapshot: record.current, pending: !!record.pending, active: !!this.liveSessions().size, recovery }
+    })
+  }
+
+  /** Offline editor changes are one atomic revision. No prepared save
+   * checkpoint is replaced and recovery never rolls back ordinary saves. */
+  async edit(expectedRevision: number, mutate: (changes: ProjectFileChange[]) => ProjectFileChange[]): Promise<ProjectFilesSnapshot> {
+    return this.saves.withFolder(this.dir, async () => {
+      this.assertClosed()
+      const record = await this.load()
+      if (record.pending || !revisionValid(expectedRevision) || record.current.revision !== expectedRevision || expectedRevision >= Number.MAX_SAFE_INTEGER) throw new HttpError(409, 'The personal project changed or needs recovery. Refresh the files.')
+      const changes = validateProjectChanges(mutate(record.current.changes), this.policy)
+      if (JSON.stringify(changes) === JSON.stringify(record.current.changes)) return record.current
+      await this.archive('history', String(record.current.revision).padStart(16, '0'), record.current)
+      record.current = { ...record.current, revision: expectedRevision + 1, changes }
+      record.lastCommit = null
+      await this.write(record)
+      return record.current
+    })
+  }
+
   /** Called while the profile save lock is held, so boot never reads half a checkpoint. */
-  async boot(checkpoint: string | undefined): Promise<ProjectFilesBoot> {
+  async boot(checkpoint: string | undefined, session?: string): Promise<ProjectFilesBoot> {
     const record = await this.load()
     if (record.pending && record.pending.id !== checkpoint) throw new HttpError(409, 'Another device has an unfinished project checkpoint. Reopen it there to finish syncing.')
+    if (session) this.presenceLocked(session, false)
     return { snapshot: record.current, pending: record.pending && { id: record.pending.id, changes: record.pending.changes }, lastCommit: record.lastCommit }
   }
 
@@ -207,6 +302,7 @@ export class ProjectFilesStore {
    */
   async reset(expectedRevision: number, previousBase?: string): Promise<ProjectFilesSnapshot> {
     return this.saves.withFolder(this.dir, async () => {
+      this.assertClosed()
       const record = await this.load(previousBase !== undefined)
       if (record.current.baseBuild !== (previousBase ?? this.base) || record.pending || record.current.revision !== expectedRevision || !revisionValid(expectedRevision) || expectedRevision >= Number.MAX_SAFE_INTEGER) throw new HttpError(409, 'The personal project changed or needs recovery')
       await this.archive('history', String(record.current.revision).padStart(16, '0'), record.current)

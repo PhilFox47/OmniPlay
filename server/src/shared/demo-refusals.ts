@@ -16,6 +16,7 @@ const REFUSED: Array<[method: string, path: RegExp]> = [
   ['POST', /^\/api\/games\/[^/]+\/art\/upload$/],
   ['DELETE', /^\/api\/games\/[^/]+\/art\/uploads\/.+$/],
   ['POST', /^\/api\/saves-import$/],
+  ['*', /^\/api\/saves\/[^/]+\/project(?:\/|$)/],
   ['PUT', /^\/api\/games\/[^/]+\/play-time$/],
   // Choices everyone shares, since everyone is the same guest.
   ['PUT', /^\/api\/me\/(tags|adult)$/],

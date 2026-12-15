@@ -12,6 +12,7 @@ import { SHARED_DIRS, type SaveStore } from './store.js'
 import { folderKey } from './folders.js'
 import { usesSaveProfile } from './profiles.js'
 import { ProjectFilesStore } from './project-files.js'
+import { createProjectManagementRouter } from './project-management-routes.js'
 import { projectConfig } from '../games/project-files.js'
 import { isProfileArchiveFolder } from '../shared/save-profile-archive.js'
 import { ARTEMIS_STORAGE_FILE } from '../shared/html.js'
@@ -75,6 +76,7 @@ function gameSaves(s: Services): Router {
     if (req.body?.baseBuild !== project.config.baseBuild) throw new HttpError(412, 'The project build changed. Reopen the game.')
     return project.journal
   }
+  router.use(createProjectManagementRouter(s))
   router.post('/:id/project/prepare', async (req, res) => {
     const journal = await projectRequest(req)
     const committed = await journal.prepare(req.body?.id, req.body?.expectedRevision, req.body?.changes)
@@ -133,7 +135,7 @@ function gameSaves(s: Services): Router {
     const active = runtimeScope(req, g)
     const project = await personalProject(g, active)
     const readBoot = async () => {
-    const projectBoot = project && await project.journal.boot(req.header('x-omniplay-project-checkpoint'))
+    const projectBoot = project && await project.journal.boot(req.header('x-omniplay-project-checkpoint'), req.header('x-omniplay-project-session'))
     const files: Array<{ path: string; data: string; mtime: number }> = []
     const lazy: Array<{ path: string; size: number; mtime: number }> = []
     if (g.save_dir) {
