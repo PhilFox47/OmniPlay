@@ -57,7 +57,8 @@ const LARGER = {
 // Reconstruct both runtime profiles and history from an actual backup and its library database.
 // A blocked cleanup regression test protects the shared save-import concurrency budget.
 // Round-trip global archive names and domain-scoped MultiPersistent routing.
-const TEST_LINES = 16597
+// Absolute personal play time, stale corrections, account and content access, and unchanged recorded sessions.
+const TEST_LINES = 16630
 const TEST_ROOM = 100
 
 const problems = []

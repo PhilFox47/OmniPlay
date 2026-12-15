@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Show exact total play time on every game page and let each person correct their own total. Recorded sessions remain unchanged and new play time counts from the corrected value.
+
 - Complete save isolation for new Ren’Py installations with explicit migration for existing saves. Export unsynced legacy browser saves, preserve tagged runtime profiles in global archives, and share MultiPersistent only within the same account and Python generation. Retire the preview flag as an activation switch.
 
 - Fix rejected save imports sometimes blocking the next upload while temporary files are removed.

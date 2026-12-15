@@ -25,10 +25,15 @@ export function dateTime(ts: number | string): string {
   return new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
-export function duration(seconds: number | undefined): string {
-  if (!seconds || seconds < 60) return ''
-  const h = Math.floor(seconds / 3600)
-  const m = Math.floor((seconds % 3600) / 60)
+export function duration(seconds: number | undefined, exact = false): string {
+  const total = seconds ?? 0
+  if (!exact && total < 60) return ''
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  if (exact) {
+    const s = total % 60
+    return [h ? `${h} h` : '', h || m ? `${m} min` : '', s || !total ? `${s} s` : ''].filter(Boolean).join(' ')
+  }
   return h ? `${h}h ${m}m` : `${m}m`
 }
 

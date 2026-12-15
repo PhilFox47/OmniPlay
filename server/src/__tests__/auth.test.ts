@@ -453,6 +453,35 @@ describe('personal data and save moves', () => {
     const tag = JSON.parse(readFileSync(join(a.services.saveStores.of(id).root, '..', 'user.json'), 'utf-8'))
     expect(tag).toMatchObject({ id, name: 'player' })
   })
+  it('corrects personal play totals without rewriting sessions, even for an uninstalled game', async () => {
+    const a = await start(), admin = await login(a), id = await add(a, admin), player = await login(a, 'player', 'player password')
+    game(a, 'safe', { status: 'not_installed' })
+    game(a, 'copy', { separate_installation: 1, save_dir: 'safe' })
+    const path = '/api/games/safe/play-time'
+    const correct = (seconds: unknown, expectedSeconds: unknown, cookie = player) => request(a.app).put(path).set(site).set('Cookie', cookie).send({ seconds, expectedSeconds })
+    const read = async (cookie: string, gameId = 'safe') => (await request(a.app).get('/api/games/' + gameId).set('Cookie', cookie).expect(200)).body.game.playTime
+    const history = async () => (await request(a.app).get('/api/history?game=safe').set('Cookie', player).expect(200)).body.totals
+    expect(await read(player)).toBe(0)
+    await correct(100, 1).expect(409)
+    await correct(45240, 0, '').expect(401)
+    for (const invalid of [-1, 0.5, '60', null, '', 2147483648]) await correct(invalid, 0).expect(400)
+    await correct(1, undefined).expect(400)
+    await correct(45240, 0).expect(200)
+    expect(await read(player)).toBe(45240)
+    expect(await read(admin)).toBe(0)
+    expect(await read(player, 'copy')).toBe(0)
+    expect(await history()).toMatchObject({ seconds: 0, sessions: 0 })
+    await request(a.app).post(path).set(site).set('Cookie', player).send({ seconds: 60 }).expect(200)
+    expect(await read(player)).toBe(45300)
+    await correct(10, 45240).expect(409)
+    await correct(10, 45300).expect(200)
+    await correct(0, 10).expect(200)
+    expect(await read(player)).toBe(0)
+    expect(await history()).toMatchObject({ seconds: 60, sessions: 1 })
+    await request(a.app).put(path).set(site).set('Cookie', admin).set('X-Renplay-User', String(id)).send({ seconds: 99, expectedSeconds: 0 }).expect(401)
+    expect(await read(admin)).toBe(0)
+    expect(a.db.getGame('safe')!.play_time).toBe(0)
+  })
   it('lets an existing admin claim the unclaimed owner, keeping both accounts’ saves and archiving the old folder', async () => {
     const cfg = config(); cfg.auth = 'off'
     let a = await start(cfg, false); game(a)

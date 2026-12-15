@@ -14,6 +14,7 @@ import { creditText } from '../lantern/art'
 import { useAdultView } from '../lib/adult'
 import FavoriteButton from '../components/FavoriteButton'
 import GameTags from '../components/GameTags'
+import GameTime from '../components/GameTime'
 import SaveGallery from '../components/SaveGallery'
 import SaveProfiles from '../components/SaveProfiles'
 import { BetaBadge, Confirm, Empty, Menu, MenuItem, Spinner, Switch, errorText, useToast } from '../lantern/ui'
@@ -36,7 +37,8 @@ import Sheet from '../lantern/Sheet'
 type Tab = 'play' | 'saves' | 'walkthroughs' | 'files' | 'details' | 'manage'
 
 export default function GamePage() {
-  const admin = useAuth().data?.user.role === 'admin'
+  const auth = useAuth().data
+  const admin = auth?.user.role === 'admin'
   const staticDemo = useStaticDemo()
   const { id: gameId = '' } = useParams()
   const { data: game, isLoading, error } = useGame(gameId)
@@ -90,6 +92,7 @@ export default function GamePage() {
 
   const body = (
     <>
+      <GameTime key={game.id + ':' + auth?.user.id} game={game} userId={auth && !auth.demo && !staticDemo ? auth.user.id : undefined} />
       <GameTags game={game} vocabulary={catalog?.vocabulary ?? {}} />
       {game.summary && <p className="sum" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{game.summary}</p>}
       {admin && !staticDemo && <MetadataEditor key={game.id} game={game} />}

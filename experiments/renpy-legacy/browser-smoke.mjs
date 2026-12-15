@@ -85,6 +85,42 @@ async function open(game, switchable = false) {
   assert.deepEqual(await execute(page, 'result = [renpy.file(name).read(8).encode("hex") for name in ("_theme_threeD/th_box.png", "_theme_threeD/thslider_full.png", "_roundrect/rrscrollbar_thumb.png", "_theme_austen/au_box.png")]'), Array(4).fill('89504e470d0a1a0a'))
   return page
 }
+async function verifyPlayTime(game) {
+  const url=base+'/game/'+game.id
+  const desktop=await browser.newPage({viewport:{width:1280,height:800}})
+  const errors=[]
+  desktop.on('pageerror',e=>errors.push(e.message))
+  await desktop.goto(url)
+  await desktop.getByText('0 s',{exact:true}).waitFor()
+  await desktop.getByRole('button',{name:'Edit play time'}).click()
+  const dialog=desktop.getByRole('dialog',{name:'Edit play time'})
+  await dialog.getByLabel('Hours').fill('12')
+  await dialog.getByRole('button',{name:'Cancel'}).click()
+  await desktop.getByText('0 s',{exact:true}).waitFor()
+  await desktop.getByRole('button',{name:'Edit play time'}).click()
+  await dialog.getByLabel('Hours').fill('12')
+  await dialog.getByLabel('Minutes').fill('34')
+  await dialog.getByLabel('Seconds').fill('5')
+  await dialog.getByRole('button',{name:'Save',exact:true}).click()
+  await desktop.getByText('12 h 34 min 5 s',{exact:true}).waitFor()
+  await desktop.reload()
+  await desktop.getByText('12 h 34 min 5 s',{exact:true}).waitFor()
+  assert.deepEqual(errors,[])
+  await desktop.context().close()
+  const phone=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true})
+  phone.on('pageerror',e=>errors.push(e.message))
+  await phone.goto(url)
+  await phone.getByText('12 h 34 min 5 s',{exact:true}).waitFor()
+  await phone.getByRole('button',{name:'Edit play time'}).click()
+  const mobileDialog=phone.getByRole('dialog',{name:'Edit play time'})
+  assert.equal(await mobileDialog.getByLabel('Hours').inputValue(),'12')
+  assert.equal(await mobileDialog.getByLabel('Minutes').inputValue(),'34')
+  assert.equal(await mobileDialog.getByLabel('Seconds').inputValue(),'5')
+  await mobileDialog.getByRole('button',{name:'Cancel'}).click()
+  assert.deepEqual(errors,[])
+  await phone.context().close()
+  console.log('Game Page play time correction, cancel, reload and mobile display verified.')
+}
 try {
   for(const volume of volumes) docker('volume','create',volume)
   docker('run','--rm','--user','0:0',...mounts,'--entrypoint','sh',image,'-c','chown 1000:1000 /data /games')
@@ -96,13 +132,17 @@ try {
   browser=await chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required','--enable-unsafe-swiftshader']})
   if(runtimeSwitch) {
     const original=await fixture(7,true)
+    await verifyPlayTime(original)
     const reinstall=async (engine) => {
       const job=await api('/api/games/'+original.id+'/reinstall','POST',{engine,reapplyMods:false})
       for(let i=0;i<240;i++) {
         const entry=(await api('/api/jobs')).jobs.find(j=>j.id===job.jobId)
         if(entry && ['failed','error','cancelled'].includes(entry.status)) throw Error(JSON.stringify(entry))
         const game=(await api('/api/games/'+original.id)).game
-        if(game.status==='installed' && game.engine===engine && game.playUrl && (!entry || ['done','completed','success'].includes(entry.status))) return game
+        if(game.status==='installed' && game.engine===engine && game.playUrl && (!entry || ['done','completed','success'].includes(entry.status))) {
+          assert.equal(game.playTime,45245,'Runtime reinstall must preserve the corrected total')
+          return game
+        }
         await sleep(1000)
       }
       throw Error('Runtime reinstall did not complete: '+engine)
@@ -123,6 +163,7 @@ try {
     console.log('Native Ren’Py 7 to 8 to 7 save profile round-trip verified.')
   } else {
   const seven=await fixture(7)
+  await api('/api/games/'+seven.id+'/play-time','PUT',{seconds:7200,expectedSeconds:0})
   const first=await open(seven)
   assert.equal(await execute(first,'renpy.take_screenshot()\nrenpy.save("legacy-proof", extra_info="Legacy save test")\nresult = renpy.can_load("legacy-proof")'),true)
   assert.equal(await first.evaluate(()=>window.__renplayRuntime.flush(10000)),true)
@@ -141,6 +182,7 @@ try {
       await sleep(1000)
     }
     assert.ok(copy,'Separate installation did not complete')
+    assert.equal(copy.playTime,0,'An independent installation must start with zero play time')
     const third=await open(copy)
     assert.equal(await execute(third,'result = renpy.can_load("legacy-proof")'),false)
     assert.equal(await execute(third,'renpy.take_screenshot()\nrenpy.save("copy-proof")\nresult = renpy.can_load("copy-proof")'),true)

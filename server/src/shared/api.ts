@@ -479,6 +479,15 @@ export interface GameResponse {
   game: Game
 }
 
+/** A generous bound for manually entered totals, in seconds (over 68 years). */
+export const MAX_PLAY_TIME_SECONDS = 2_147_483_647
+
+/** Replace the person's total only if it still matches the value they opened. */
+export interface PlayTimeCorrection {
+  seconds: number
+  expectedSeconds: number
+}
+
 /** A draft recipe for a library game, as YAML. */
 export interface DraftRecipe {
   yaml: string

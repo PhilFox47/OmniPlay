@@ -4,7 +4,7 @@ import { toGame } from '../games/game.js'
 import type { Services } from '../services.js'
 import { HttpError } from '../util/paths.js'
 import { PLAY_STATUSES, type GameWithProgress } from './store.js'
-import type { HistoryGame, HistoryPage, HistorySession } from '../shared/api.js'
+import { MAX_PLAY_TIME_SECONDS, type GameResponse, type HistoryGame, type HistoryPage, type HistorySession, type PlayTimeCorrection } from '../shared/api.js'
 
 /** The day of a time, in the person's own time zone when the browser sends it (else the server's). */
 function dayFormat(tz: unknown): (ms: number) => string {
@@ -86,6 +86,15 @@ export function createProgressRouter(s: Services): Router {
     if (!Number.isInteger(seconds) || seconds < 1 || seconds > 60) throw new HttpError(400, 'Seconds must be an integer from 1 to 60')
     progress.addPlayTime(me(), g, seconds)
     res.json({ ok: true })
+  })
+
+  router.put('/games/:id/play-time', async (req, res) => {
+    const g = content.game(req.params.id)
+    const { seconds, expectedSeconds } = (req.body ?? {}) as PlayTimeCorrection
+    if (!Number.isSafeInteger(seconds) || seconds < 0 || seconds > MAX_PLAY_TIME_SECONDS ||
+        !Number.isSafeInteger(expectedSeconds) || expectedSeconds < 0) throw new HttpError(400, 'Enter a valid whole number of seconds')
+    if (!progress.correctPlayTime(me(), g.id, seconds, expectedSeconds)) throw new HttpError(409, 'Play time changed. Close this editor and open it again to see the current total.')
+    res.json(await answer(g) satisfies GameResponse)
   })
 
   router.post('/games/:id/played', (req, res) => {

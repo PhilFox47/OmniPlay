@@ -47,6 +47,15 @@ export class ProgressStore {
     for (const [key, value] of Object.entries(patch)) this.db.raw.prepare(`UPDATE user_games SET ${key} = ? WHERE user_id = ? AND game = ?`).run(value as SQLInputValue, user, game)
   }
 
+  /** Replace the total without changing any recorded sessions. A missing row has zero time. */
+  correctPlayTime(user: number, game: string, seconds: number, expected: number): boolean {
+    const result = this.db.raw.prepare(`INSERT INTO user_games (user_id, game, play_time)
+      SELECT ?, ?, ? WHERE ? = 0 OR EXISTS (SELECT 1 FROM user_games WHERE user_id = ? AND game = ?)
+      ON CONFLICT(user_id, game) DO UPDATE SET play_time = excluded.play_time WHERE user_games.play_time = ?`)
+      .run(user, game, seconds, expected, user, game, expected)
+    return Number(result.changes) === 1
+  }
+
   /** A favorite keeps the time it first became one. */
   setFavorite(user: number, row: GameRow, on: boolean): void {
     this.set(user, row.id, { favorite_at: on ? this.of(user, row).favorite_at || new Date().toISOString() : '' })
