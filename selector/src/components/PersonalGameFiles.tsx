@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { PersonalFileEdit, PersonalFilesResponse, ProjectRecoveryEntry } from '@shared/project-files'
 import { api, userHeader } from '../lib/api'
+import { deviceHeaders } from '../lib/device'
 import { Pill } from '../lantern/controls'
 import { errorText } from '../lantern/ui'
 import ProjectFileExplorer, { downloadProjectFile } from './ProjectFileExplorer'
@@ -43,7 +44,7 @@ export default function PersonalGameFiles({ gameId, userId, query, onProfiles }:
   const refresh = async () => { const result = await query.refetch(); if (result.error) throw result.error }
   const unavailable = !data || data.active || data.pending || !!data.previousBase || query.isError
   const manage = async (action: PersonalFileEdit | { kind: 'recover'; source: string; id: string }) => {
-    if (unavailable || busy || data.revision === undefined) throw new Error('Refresh the files after closing the game.')
+    if (!data || unavailable || busy || data.revision === undefined) throw new Error('Refresh the files after closing the game.')
     await api(path + '/manage', { method: 'POST', headers, json: { baseBuild: data.baseBuild, expectedRevision: data.revision, action } })
     await refresh()
   }
@@ -71,7 +72,11 @@ export default function PersonalGameFiles({ gameId, userId, query, onProfiles }:
           if (!value) throw new Error('No local project record on this device')
           exportJson(gameId + '-local-project.json', value)
         })}>Export local files</Pill>
-        <Pill size="sm" variant="q" disabled={busy} onClick={onProfiles}>Profile recovery ZIP</Pill>
+        <Pill size="sm" variant="q" disabled={busy} onClick={() => void run(async () => {
+          const res = await fetch('/api/saves/' + encodeURIComponent(gameId) + '/export?recovery=1&profile=' + encodeURIComponent(data.profile!), { headers: { ...deviceHeaders(), ...headers } })
+          if (!res.ok) throw new Error('Could not export the profile')
+          downloadProjectFile(gameId + '-recovery.zip', await res.blob())
+        })}>Profile recovery ZIP</Pill>
         <Pill size="sm" variant="d" disabled={busy || data.active || data.pending || query.isError} onClick={() => setConfirm('reset')}>Reset personal files</Pill>
       </div>
       {(data.recovery ?? []).map(item => <div className="row wrap" key={item.kind + item.id} style={{ gap: 6 }}>

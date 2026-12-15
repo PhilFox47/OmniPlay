@@ -103,6 +103,40 @@ async function verifyChangedProject(page, marker) {
   assert.deepEqual(await execute(page,'import os\nresult = list(bytearray(open(os.path.join(renpy.config.basedir,"characters/monika.chr"),"rb").read()))'),[0,1,marker])
   assert.equal(await execute(page,'result = open(os.path.join(renpy.config.basedir,"have a nice weekend!"),"rb").read().decode("ascii")'),'original root')
 }
+async function verifyGameFiles(game) {
+  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true})
+  await page.goto(base+'/game/'+game.id)
+  await page.getByRole('tab',{name:'Personal files',exact:true}).click()
+  await page.getByRole('button',{name:'sample.chr',exact:true}).click()
+  await page.getByRole('button',{name:'Delete',exact:true}).click()
+  await page.getByRole('button',{name:'Confirm change'}).click()
+  await page.getByText('This file is deleted.',{exact:true}).waitFor()
+  await page.getByRole('button',{name:'Restore original'}).click()
+  await page.getByRole('button',{name:'Confirm change'}).click()
+  await page.getByLabel('Text contents').waitFor()
+  assert.equal(await page.getByLabel('Text contents').inputValue(),'original character resource')
+  await page.context().close()
+}
+async function verifyLiveFiles(game) {
+  const page=await browser.newPage({viewport:{width:1280,height:800}})
+  await page.goto(base+'/play/'+game.id)
+  await page.getByRole('button',{name:'Menu',exact:true}).waitFor({timeout:120000})
+  await page.getByRole('button',{name:'Menu',exact:true}).click()
+  await page.getByRole('button',{name:'Game files',exact:true}).click()
+  await page.getByRole('button',{name:'sample.chr',exact:true}).click()
+  const frame=page.frames().find(f=>f.url().includes('/g/'+game.id+'/'))
+  assert.ok(frame,'Running game frame')
+  await page.getByRole('button',{name:'Delete',exact:true}).click()
+  await page.getByRole('button',{name:'Confirm change'}).click()
+  await page.getByText('This file is deleted.',{exact:true}).waitFor()
+  assert.equal(await execute(frame,'import os\nresult = os.path.exists(os.path.join(renpy.config.basedir,"characters/sample.chr"))'),false)
+  await page.getByRole('button',{name:'Restore original'}).click()
+  await page.getByRole('button',{name:'Confirm change'}).click()
+  await page.getByLabel('Text contents').waitFor()
+  assert.equal(await execute(frame,'import os\nresult = os.path.exists(os.path.join(renpy.config.basedir,"characters/sample.chr"))'),true)
+  assert.equal(await frame.evaluate(()=>window.__renplayRuntime.flush(10000)),true)
+  await page.context().close()
+}
 async function verifyPlayTime(game) {
   const url=base+'/game/'+game.id
   const desktop=await browser.newPage({viewport:{width:1280,height:800}})
@@ -151,6 +185,8 @@ try {
   if(runtimeSwitch) {
     const original=await fixture(7,true)
     await verifyPlayTime(original)
+    await verifyGameFiles(original)
+    await verifyLiveFiles(original)
     const reinstall=async (engine) => {
       const job=await api('/api/games/'+original.id+'/reinstall','POST',{engine,reapplyMods:false})
       for(let i=0;i<240;i++) {

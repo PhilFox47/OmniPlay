@@ -60,7 +60,8 @@ const LARGER = {
 // Absolute personal play time, stale corrections, account and content access, and unchanged recorded sessions.
 // Project file journal, bounded data paths, tombstones, conflict recovery and profile isolation.
 // Checkpoint authorization, isolation, reset and backup round-trip.
-const TEST_LINES = 16744
+// Personal file editor permissions, live session exclusion and revision restore.
+const TEST_LINES = 16781
 const TEST_ROOM = 100
 
 const problems = []

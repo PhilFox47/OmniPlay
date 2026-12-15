@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { Download, File, FolderOpen, RefreshCw, RotateCcw, Trash2, Upload } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Download, File as FileIcon, FolderOpen, RefreshCw, RotateCcw, Trash2, Upload } from 'lucide-react'
 import { PROJECT_FILES_LIMITS, projectPathAllowed, type PersonalFileEdit, type PersonalFilesView } from '@shared/project-files'
 import { Pill } from '../lantern/controls'
 import { errorText } from '../lantern/ui'
@@ -44,6 +44,7 @@ export default function ProjectFileExplorer({ view, onEdit, onRefresh, disabled 
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const upload = useRef<HTMLInputElement>(null)
+  useEffect(() => { setDraft(null); setRename(null); setConfirm(null) }, [view.revision])
   const file = view.files.find(f => f.path === selected)
   const text = file ? asText(file.data) : null
   const locked = disabled || busy
@@ -85,7 +86,7 @@ export default function ProjectFileExplorer({ view, onEdit, onRefresh, disabled 
     {groups.filter(g => g.files.length).map(g => <div key={g.title} className="stack" style={{ gap: 4 }}>
       <div className="row small muted"><FolderOpen className="size-4" /> {g.title}</div>
       {g.files.map(f => <div className="row wrap" key={f.path} style={{ gap: 4, paddingLeft: 12 }}>
-        <Pill size="sm" variant={f.path === selected ? 's' : 'q'} icon={<File />} onClick={() => select(f.path)} aria-pressed={f.path === selected} style={{ maxWidth: '100%', overflowWrap: 'anywhere', whiteSpace: 'normal', textAlign: 'left' }}>{f.path.split('/').pop()}</Pill>
+        <Pill size="sm" variant={f.path === selected ? 's' : 'q'} icon={<FileIcon />} onClick={() => select(f.path)} aria-pressed={f.path === selected} style={{ maxWidth: '100%', overflowWrap: 'anywhere', whiteSpace: 'normal', textAlign: 'left' }}>{f.path.split('/').pop()}</Pill>
         <span className="xs muted">{f.data === null ? 'Deleted' : f.original === null ? 'Created' : f.original !== f.data ? 'Changed' : 'Original'}</span>
       </div>)}
     </div>)}

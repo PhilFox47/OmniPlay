@@ -37,7 +37,7 @@ export default function SaveProfiles({ game }: { game: Game }) {
     try {
       await post(path + '/profile/migrate', { profile: data.profile, files: canAdopt ? [] : selection, keepExisting: canAdopt })
       setChosen({})
-      for (const key of [['save-profiles', game.id], ['saves', game.id], ['game', game.id], ['games']]) void qc.invalidateQueries({ queryKey: key })
+      for (const key of [['save-profiles', game.id], ['personal-files', game.id], ['saves', game.id], ['game', game.id], ['games']]) void qc.invalidateQueries({ queryKey: key })
       toast('Save profiles updated. Original files are kept.', 'success')
     } catch (e) { toast(errorText(e), 'error') } finally { setBusy(false) }
   }

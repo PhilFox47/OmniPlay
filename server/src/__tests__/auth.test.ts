@@ -52,6 +52,41 @@ function game(a: App, id = 'safe', { walkthroughFile, ...extras }: Partial<GameR
 }
 
 describe('accounts authentication and security', () => {
+  it('edits only owned personal files, guards live sessions and restores revisions without modifying the build', async () => {
+    const cfg=config(), a=await start(cfg), admin=await login(a), id=await add(a,admin), player=await login(a,'player','player password')
+    game(a,'ddlc',{title:'Doki Doki Literature Club',engine:'7.8.7',isolated_saves:1,save_dir:'Shared'})
+    const archive=await zipBuffer({'characters/monika.chr':'original','game/firstrun':'first','game/script.rpy':'code'})
+    const folder=join(cfg.gamesDir,'ddlc','b1')
+    mkdirSync(folder,{recursive:true}); writeFileSync(join(folder,'game.zip'),archive)
+    const active=a.services.saveStores.profile(id,'ddlc'), url='/api/saves/ddlc/project'
+    const auth={Cookie:player,'x-omniplay-save-profile':active.profile.id,...site}
+    const info=await request(a.app).get(url).set(auth).expect(200)
+    expect(info.body.view.files).toEqual([
+      {path:'characters/monika.chr',original:Buffer.from('original').toString('base64'),data:Buffer.from('original').toString('base64')},
+      {path:'game/firstrun',original:Buffer.from('first').toString('base64'),data:Buffer.from('first').toString('base64')},
+    ])
+    const baseBuild=info.body.baseBuild, session='d'.repeat(32)
+    const edit=(expectedRevision:number,action:unknown,headers=auth)=>request(a.app).post(url+'/manage').set(headers).send({baseBuild,expectedRevision,action})
+    await request(a.app).get('/api/saves/ddlc/boot').set({...auth,'x-omniplay-project-session':session}).expect(200)
+    await edit(0,{kind:'delete',path:'characters/monika.chr'}).expect(409)
+    expect((await request(a.app).get(url).set(auth)).body.active).toBe(true)
+    await request(a.app).post(url+'/presence').set(auth).send({baseBuild,session,close:true}).expect(200)
+    await edit(0,{kind:'delete',path:'game/script.rpy'}).expect(400)
+    await edit(0,{kind:'delete',path:'characters/monika.chr'},{...auth,Cookie:admin}).expect(412)
+    await edit(0,{kind:'delete',path:'characters/monika.chr'}).expect(200)
+    await edit(0,{kind:'restore',path:'characters/monika.chr'}).expect(409)
+    await edit(1,{kind:'write',path:'characters/test.chr',data:'AAH/'}).expect(200)
+    await edit(2,{kind:'rename',path:'characters/test.chr',to:'characters/new.chr'}).expect(200)
+    const changed=(await request(a.app).get(url).set(auth).expect(200)).body
+    expect(changed.view.files).toContainEqual({path:'characters/new.chr',original:null,data:'AAH/'})
+    expect(changed.view.files.find((f:{path:string})=>f.path==='characters/monika.chr').data).toBeNull()
+    const first=changed.recovery.find((h:{revision:number})=>h.revision===0)
+    await request(a.app).get(url+'/recovery?kind=history&id='+first.id).set(auth).expect(200)
+    await edit(3,{kind:'recover',source:'history',id:first.id}).expect(200)
+    expect((await request(a.app).get(url).set(auth).expect(200)).body.view.files).toEqual(info.body.view.files)
+    expect((await request(a.app).get(url).set('Cookie',admin).expect(200)).body.revision).toBe(0)
+    expect(readFileSync(join(folder,'game.zip'))).toEqual(archive)
+  })
   it('reserves project checkpoints by profile and base, blocks incomplete boot, and resets without deleting saves', async () => {
     const a=await start(), admin=await login(a), id=await add(a,admin), player=await login(a,'player','player password')
     game(a,'ddlc',{title:'Doki Doki Literature Club',engine:'7.8.7',isolated_saves:1,save_dir:'Shared'})
