@@ -240,7 +240,7 @@ Default: empty
 
 </div>
 
-Set to `1` to enable experimental save profiles in a separate test library. Never enable on your production library. The preview is off by default and unavailable in the demo.
+Deprecated migration flag. If previously set to `1`, existing preview profiles with stored data are adopted on startup once. New installations already use profiles, and existing legacy folders are migrated explicitly.
 
 </div>
 

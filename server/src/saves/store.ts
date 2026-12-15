@@ -367,6 +367,7 @@ export class SaveStore {
         zip.addFile(safeJoin(this.dir(sd), f.name), `${opts.names?.[sd] ?? sd}/${f.name}`, { mtime: new Date(f.mtimeMs) })
       }
     }
+    if (opts.additional?.length) zip.addBuffer(Buffer.from('{"format":"omniplay-saves-v1"}'), '.omniplay-archive.json')
     for (const source of opts.additional ?? []) for (const f of await source.store.list(source.dir)) {
       zip.addFile(safeJoin(source.store.dir(source.dir), f.name), source.name + '/' + f.name, { mtime: new Date(f.mtimeMs) })
     }

@@ -48,7 +48,7 @@ export async function exportLegacyBrowserSaves(user: number, dir: string): Promi
   const result: RecoveryEntry[] = []
   for (const entry of await entries()) {
     if (entry.userId !== user || entry.profile !== undefined || entry.synced || typeof entry.path !== 'string' || !ownFolder(entry.path, dir)) continue
-    const bytes = entry.data === null ? null : new Uint8Array(entry.data)
+    const bytes = entry.data === null ? null : entry.data instanceof Uint8Array ? entry.data : new Uint8Array(entry.data)
     total += bytes?.length ?? 0
     if (total > LIMIT) throw new Error('Too many local saves to export together. The original copies are still on this device.')
     result.push({ game: entry.game, path: entry.path, mtime: entry.mtime, deleted: bytes === null, data: bytes ? encode(bytes) : null })

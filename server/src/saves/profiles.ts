@@ -6,8 +6,8 @@ import { HttpError } from '../util/paths.js'
 
 /** A separate install must never silently fall back to the legacy shared save folder. */
 export function usesSaveProfile(cfg: Config, game: GameRow, db: Db, user: number): boolean {
-  if (!isRenpy(game) || !game.engine || !/^[78]\./.test(game.engine)) return false
-  if (game.separate_installation || game.isolated_saves || cfg.saveIsolationPreview) return true
+  if (cfg.demo || !isRenpy(game) || !game.engine || !/^[78]\./.test(game.engine)) return false
+  if (game.separate_installation || game.isolated_saves) return true
   const account = db.raw.prepare('SELECT created_at FROM users WHERE id = ? AND disabled = 0').get(user) as { created_at: string } | undefined
   return !!account && !!game.installation_id && db.getSetting(activationKey(user, account.created_at, game.installation_id), false)
 }

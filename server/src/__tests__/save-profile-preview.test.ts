@@ -18,9 +18,9 @@ it('binds preview runtime routes to a profile and never accepts stale client wri
   const root = mkdtempSync(join(tmpdir(), 'omniplay-preview-'))
   const db = Db.open(root)
   try {
-    const cfg = { ...loadConfig(), dataDir: root, backupDir: null, saveIsolationPreview: true }
+    const cfg = { ...loadConfig(), dataDir: root, backupDir: null, saveIsolationPreview: false }
     const saveStores = new SaveStores(cfg, db)
-    db.insertGame({ id: 'a', title: 'A', save_dir: 'Shared', engine: '7.8.7' })
+    db.insertGame({ id: 'a', title: 'A', save_dir: 'Shared', engine: '7.8.7', isolated_saves: 1 })
     db.insertGame({ id: 'b', title: 'B', save_dir: 'Shared', engine: '7.8.7' })
     await saveStores.of(1).write('Shared', 'persistent', Buffer.from('old'))
     const app = express()
@@ -46,7 +46,7 @@ it('binds preview runtime routes to a profile and never accepts stale client wri
     expect((await a.store.read(a.dir, 'persistent')).toString()).toBe('new')
     const modern = saveStores.profile(1, 'a')
     expect(await modern.store.list(modern.dir)).toEqual([])
-    cfg.saveIsolationPreview = false
+    db.updateGame('a', { isolated_saves: 0 })
     await put(modern.profile.id).expect(412)
     db.updateGame('b', { separate_installation: 1 })
     const copyUrl = '/api/saves/b/file?path=Shared/persistent'

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { readdir, readFile, lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Config } from '../config.js'
@@ -44,7 +45,15 @@ export class SaveStores {
   constructor(
     private readonly cfg: Config,
     private readonly db: Db,
-  ) {}
+  ) {
+    // One-time adoption for installations that used the old preview flag. Never assign a legacy folder.
+    if (cfg.saveIsolationPreview && !cfg.demo && !db.getSetting('omniplay:preview-retired', false)) {
+      for (const game of db.allGames()) for (const user of this.people()) for (const profile of profilesFor(db, user, game)) {
+        if (/^[a-f0-9]{32}$/.test(profile.id) && existsSync(join(this.folder(user), 'save-profiles', profile.id))) activateSaveProfiles(db, profile)
+      }
+      db.setSetting('omniplay:preview-retired', true)
+    }
+  }
 
   /** A person's own folder, with their saves in it. */
   folder(user: number): string {

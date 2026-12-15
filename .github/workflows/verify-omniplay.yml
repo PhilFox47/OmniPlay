@@ -47,7 +47,7 @@ jobs:
           trap 'docker rm "$CONTAINER" >/dev/null' EXIT
           docker cp "$CONTAINER:/app/artemis-runtime" "$RUNNER_TEMP/omni-artemis-runtime"
           node experiments/artemis/browser-smoke.mjs "$RUNNER_TEMP/omni-artemis-runtime"
-      - name: Verify native Ren’Py 7 and Ren’Py 6 compatibility in Chromium
+      - name: Verify native Ren’Py compatibility and runtime switching in Chromium
         run: |
           node experiments/renpy-legacy/browser-smoke.mjs omniplay:verify
-          node experiments/renpy-legacy/browser-smoke.mjs omniplay:verify --save-profile-preview
+          node experiments/renpy-legacy/browser-smoke.mjs omniplay:verify --runtime-switch

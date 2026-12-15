@@ -186,7 +186,7 @@ export const ENV_VARS: readonly EnvVar[] = [
     group: 'Images and saves',
     kind: 'choice',
     fallback: '',
-    description: 'Set to `1` to enable experimental save profiles in a separate test library. Never enable on your production library. The preview is off by default and unavailable in the demo.',
+    description: 'Deprecated migration flag. If previously set to `1`, existing preview profiles with stored data are adopted on startup once. New installations already use profiles, and existing legacy folders are migrated explicitly.',
   },
   {
     name: 'RENPLAY_SAVE_HISTORY',

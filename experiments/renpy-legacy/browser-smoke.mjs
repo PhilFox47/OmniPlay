@@ -6,7 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { chromium } from '../../server/node_modules/playwright/index.mjs'
 const { ZipFile } = createRequire(new URL('../../server/package.json', import.meta.url))('yazl')
 const image = process.argv[2] || 'omniplay:verify'
-const preview = process.argv.includes('--save-profile-preview')
+const runtimeSwitch = process.argv.includes('--runtime-switch')
 const name = 'omni-legacy-' + process.pid
 const volumes = [name+'-data', name+'-games']
 const mounts = ['-v',volumes[0]+':/data','-v',volumes[1]+':/games']
@@ -18,15 +18,17 @@ async function api(path, method='GET', body, raw=false) {
   assert.ok(res.ok,method+' '+path+' '+res.status+' '+data.slice(0,1000))
   return data ? JSON.parse(data) : null
 }
-async function fixture(major) {
+async function fixture(major, switchable = false) {
+  const title = switchable ? 'OmniPlay Runtime Switch' : 'OmniPlay Legacy '+major
   const zip = new ZipFile()
   const add=(path,body)=>zip.addBuffer(Buffer.from(body),'Fixture/'+path)
   add('characters/sample.chr','original character resource')
   add('game/python-packages/singleton.py', 'import sys\nclass SingleInstance:\n    def __init__(self, flavor_id=""):\n        self.initialized = False\n        import fcntl\n        fcntl.lockf(self.fp, fcntl.LOCK_EX | fcntl.LOCK_NB)\n    def __del__(self):\n        if not self.initialized:\n            return\n')
   add('game/python-packages/singleton.pyo', 'obsolete bytecode that must not shadow the patched source')
   add('game/00_desktop_lock.rpy', 'python early:\n    import singleton\n    instance = singleton.SingleInstance()\n    if instance.initialized:\n        raise Exception("Desktop lock must not be used in the browser")\n')
-  add('game/options.rpy','define config.name = "OmniPlay Legacy '+major+'"\ndefine config.save_directory = "OmniPlay-Legacy-'+major+'"\ndefine config.screen_width = 640\ndefine config.screen_height = 360\n')
-  add('game/script.rpy','init python:\n    import sys\n    assert sys.version_info[0] == 2\n    from sets import Set, ImmutableSet\n    assert Set([1, 2]) == Set([2, 1])\n    assert ImmutableSet([1, 2]) == ImmutableSet([2, 1])\n    legacy_value = sum(xrange(4))\n    print "OMNIPLAY_LEGACY_OK"\nlabel main_menu:\n    return\nlabel start:\n    "Python 2 fixture."\n    $ renpy.pause(hard=True)\n    return\n')
+  add('game/options.rpy','define config.name = "'+title+'"\ndefine config.save_directory = "'+(switchable ? 'OmniPlay-Runtime-Switch' : 'OmniPlay-Legacy-'+major)+'"\ndefine config.screen_width = 640\ndefine config.screen_height = 360\n')
+  if(switchable) add('game/script.rpy','default proof = 0\nlabel main_menu:\n    return\nlabel start:\n    "Runtime switch fixture."\n    $ renpy.pause(hard=True)\n    return\n')
+  else add('game/script.rpy','init python:\n    import sys\n    assert sys.version_info[0] == 2\n    from sets import Set, ImmutableSet\n    assert Set([1, 2]) == Set([2, 1])\n    assert ImmutableSet([1, 2]) == ImmutableSet([2, 1])\n    legacy_value = sum(xrange(4))\n    print "OMNIPLAY_LEGACY_OK"\nlabel main_menu:\n    return\nlabel start:\n    "Python 2 fixture."\n    $ renpy.pause(hard=True)\n    return\n')
   add('renpy/vc_version.py',major===6?'vc_version = 4\n':"version = '7.4.11.2'\n")
   if(major===6) {
     add('game/ui_code.rpy', 'init -1 python:\n    def is_glrenpy():\n        return int(renpy.version().split(".")[1]) > 10\n    assert is_glrenpy()\n    assert renpy.version().startswith("Ren\'Py 7.")\n    assert renpy.version(tuple=True)[0] == 7\n')
@@ -37,7 +39,7 @@ async function fixture(major) {
   const chunks=[]
   for await(const chunk of zip.outputStream) chunks.push(chunk)
   const data=Buffer.concat(chunks)
-  const upload=await api('/api/uploads','POST',{name:'legacy-'+major+'.zip',size:data.length})
+  const upload=await api('/api/uploads','POST',{name:switchable?'runtime-switch.zip':'legacy-'+major+'.zip',size:data.length})
   await api('/api/uploads/'+upload.id+'?offset=0','PUT',data,true)
   const done=await api('/api/uploads/'+upload.id+'/complete','POST',{})
   const job=await api('/api/imports','POST',{source:{kind:'archive',path:done.path}})
@@ -46,7 +48,7 @@ async function fixture(major) {
     const entry=jobs.jobs.find(j=>j.id===job.jobId)
     if(entry && ['failed','error','cancelled'].includes(entry.status)) throw Error(JSON.stringify(entry))
     const games=await api('/api/games')
-    const game=games.games.find(g=>g.title==='OmniPlay Legacy '+major)
+    const game=games.games.find(g=>g.title===title)
     if(game && game.status==='installed' && game.engine==='7.8.7' && game.playUrl) return game
     await sleep(1000)
   }
@@ -55,12 +57,16 @@ async function fixture(major) {
 async function execute(page, code) {
   return page.evaluate(code=>Promise.race([window.renpy_exec(code),new Promise((_,reject)=>setTimeout(()=>reject(Error('Python bridge timeout')),60000))]),code)
 }
-async function open(game) {
+async function open(game, switchable = false) {
   const page=await browser.newPage()
   page.on('pageerror',e=>console.error('Legacy browser:',e.message))
   page.on('console',m=>{if(m.type()==='error')console.error(m.text())})
   await page.goto(new URL(game.playUrl,base).href,{timeout:60000})
   await page.waitForFunction(()=>typeof window.renpy_exec==='function'&&window.__renplayRuntime?.state.ready,{},{timeout:90000})
+  if(switchable) {
+    assert.equal(await execute(page,'import sys\nresult = sys.version_info[0]'),game.engine.startsWith('7.')?2:3)
+    return page
+  }
   assert.deepEqual(await execute(page,'import sys, os\nresult = [sys.version_info[0], sum(xrange(4)), open(os.path.join(renpy.config.basedir, "characters", "sample.chr"), "rb").read()]'),[2,6,'original character resource'])
   // Resolve the original common assets through the running engine's own loader.
   // The actual bytes must be PNGs, not just paths in the server's ZIP.
@@ -70,12 +76,40 @@ async function open(game) {
 try {
   for(const volume of volumes) docker('volume','create',volume)
   docker('run','--rm','--user','0:0',...mounts,'--entrypoint','sh',image,'-c','chown 1000:1000 /data /games')
-  docker('run','-d','--name',name,'--read-only','--tmpfs','/tmp:rw,mode=1777','-p','127.0.0.1::8080',...mounts,'-e','RENPLAY_AUTH=off','-e','RENPLAY_CATALOG_URLS=http://127.0.0.1:9/catalog','-e','RENPLAY_ENGINES_URL=http://127.0.0.1:9/engines','-e','RENPLAY_KEEP_DOWNLOADS=true',...(preview ? ['-e','OMNIPLAY_SAVE_ISOLATION_PREVIEW=1'] : []),image)
+  docker('run','-d','--name',name,'--read-only','--tmpfs','/tmp:rw,mode=1777','-p','127.0.0.1::8080',...mounts,'-e','RENPLAY_AUTH=off','-e','RENPLAY_CATALOG_URLS=http://127.0.0.1:9/catalog','-e','RENPLAY_ENGINES_URL='+(runtimeSwitch?'https://engines.renplay.org/index.json':'http://127.0.0.1:9/engines'),'-e','RENPLAY_KEEP_DOWNLOADS=true',image)
   base='http://127.0.0.1:'+docker('port',name,'8080/tcp').split(':').pop()
   let online=false
   for(let i=0;i<90;i++){try{online=(await fetch(base+'/api/games')).ok;if(online)break}catch{}await sleep(1000)}
   assert.ok(online,'Container failed to start')
   browser=await chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required','--enable-unsafe-swiftshader']})
+  if(runtimeSwitch) {
+    const original=await fixture(7,true)
+    const reinstall=async (engine) => {
+      const job=await api('/api/games/'+original.id+'/reinstall','POST',{engine,reapplyMods:false})
+      for(let i=0;i<240;i++) {
+        const entry=(await api('/api/jobs')).jobs.find(j=>j.id===job.jobId)
+        if(entry && ['failed','error','cancelled'].includes(entry.status)) throw Error(JSON.stringify(entry))
+        const game=(await api('/api/games/'+original.id)).game
+        if(game.status==='installed' && game.engine===engine && game.playUrl && (!entry || ['done','completed','success'].includes(entry.status))) return game
+        await sleep(1000)
+      }
+      throw Error('Runtime reinstall did not complete: '+engine)
+    }
+    const legacy=await open(original,true)
+    assert.equal(await execute(legacy,'renpy.take_screenshot()\nrenpy.save("legacy-proof")\nresult = renpy.can_load("legacy-proof")'),true)
+    assert.equal(await legacy.evaluate(()=>window.__renplayRuntime.flush(10000)),true)
+    await legacy.context().close()
+    const modern=await open(await reinstall('8.5.3'),true)
+    assert.equal(await execute(modern,'result = renpy.can_load("legacy-proof")'),false)
+    assert.equal(await execute(modern,'renpy.take_screenshot()\nrenpy.save("modern-proof")\nresult = renpy.can_load("modern-proof")'),true)
+    assert.equal(await modern.evaluate(()=>window.__renplayRuntime.flush(10000)),true)
+    await modern.context().close()
+    const returned=await open(await reinstall('7.8.7'),true)
+    assert.equal(await execute(returned,'result = renpy.can_load("legacy-proof") and not renpy.can_load("modern-proof")'),true)
+    assert.equal(await returned.evaluate(()=>window.__renplayRuntime.loadSlot('legacy-proof')),true)
+    await returned.context().close()
+    console.log('Native Ren’Py 7 to 8 to 7 save profile round-trip verified.')
+  } else {
   const seven=await fixture(7)
   const first=await open(seven)
   assert.equal(await execute(first,'renpy.take_screenshot()\nrenpy.save("legacy-proof", extra_info="Legacy save test")\nresult = renpy.can_load("legacy-proof")'),true)
@@ -109,6 +143,7 @@ try {
   const old=await open(six)
   await old.context().close()
   console.log('Ren’Py 6/7 import, native Python 2 and cross-browser save restoration verified.')
+  }
 } catch(error) {
   try{console.error(docker('logs','--tail','100',name))}catch{}
   throw error

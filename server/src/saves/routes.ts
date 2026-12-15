@@ -490,7 +490,7 @@ export function createSavesRouter(s: Services): Router {
     const visibleGames = db.allGames().filter(g => !content.hides(g))
     if (!req.file) throw new HttpError(400, 'Upload a save folder zip')
     const entries = await readZipEntries(req.file.path, () => true, SAVES_ZIP)
-    const files = [...entries].map(([path, data]) => {
+    const files = [...entries].filter(([path]) => path !== '.omniplay-archive.json').map(([path, data]) => {
       const rel = cleanRelPath(path), slash = rel.indexOf('/'), dir = rel.slice(0, slash)
       if (slash < 1 || !isSaveDirName(dir)) throw new HttpError(400, 'Zip entries must be inside save folders')
       const dest = isProfileArchiveFolder(dir) ? saveStores.archiveDestination(user, dir, visibleGames) : { store: target, dir }

@@ -42,7 +42,7 @@ function relOf(path: string): string | null {
 
 /** The newest copy of each file, by where it goes. */
 function collect(items: Array<{ path: string; size: number; mtime: number; read: () => Promise<Blob> }>, targets: Record<string, string> = {}): Found[] {
-  const archive = items.some(item => item.path.split(/[\\/]/).some(isProfileArchiveFolder))
+  const archive = items.some(item => item.path.split(/[\\/]/).some(part => part === '.omniplay-archive.json' || isProfileArchiveFolder(part)))
   const out = new Map<string, Found>()
   for (const it of items) {
     let rel = relOf(it.path)

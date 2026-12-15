@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Complete save isolation for new Ren’Py installations with explicit migration for existing saves. Export unsynced legacy browser saves, preserve tagged runtime profiles in global archives, and share MultiPersistent only within the same account and Python generation. Retire the preview flag as an activation switch.
+
 - Fix rejected save imports sometimes blocking the next upload while temporary files are removed.
 
 - Add direct imports into selected runtime profiles, recovery ZIP exports and a backup restoration round-trip test.

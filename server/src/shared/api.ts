@@ -207,7 +207,6 @@ export interface SystemInfo {
   paths: { games: string; archives: string; data: string }
   keepDownloads: boolean
   keepDownloadsLocked: boolean
-  saveIsolationPreview?: boolean
   busy: boolean
 }
 
