@@ -1,3 +1,4 @@
+import { inflateSync } from 'node:zlib'
 import { isZip, readZipEntries, type ZipLimits } from '../util/zip.js'
 
 /** The most a single save file may hold. */
@@ -8,6 +9,40 @@ export const SAVE_ZIP_FILES = 2048
 export const SAVES_ZIP: ZipLimits = { files: SAVE_ZIP_FILES, fileBytes: SAVE_FILE_BYTES, totalBytes: 128 << 20 }
 /** A Ren'Py save file is a small zip. */
 const SAVE_FILE: ZipLimits = { ...SAVES_ZIP, totalBytes: SAVE_FILE_BYTES }
+
+export interface SaveFormatInspection {
+  /** A binary PROTO header, not a proof of a valid pickle or a compatible game. */
+  protocol: number | null
+  renpyVersion: string | null
+  compatibility: 'incompatible' | 'unknown'
+}
+
+function protocolOf(data: Buffer | undefined): number | null {
+  return data && data.length >= 3 && data[0] === 0x80 && data[1]! >= 2 ? data[1]! : null
+}
+
+/**
+ * Inspect only the protocol header of the save log or persistent payload.
+ * Ren'Py persistent files may have signatures after the zlib stream. Never unpickle
+ * a game save on the server. Missing, damaged or older headers prove no compatibility.
+ */
+export async function inspectSaveFormat(data: Buffer, kind: 'slot' | 'persistent', domain: 'python2' | 'python3'): Promise<SaveFormatInspection> {
+  let protocol: number | null = null, renpyVersion: string | null = null
+  if (data.length <= SAVE_FILE_BYTES) {
+    try {
+      if (kind === 'slot' && isZip(data)) {
+        const entries = await readZipEntries(data, (n) => n === 'log' || n === 'renpy_version', SAVE_FILE)
+        protocol = protocolOf(entries.get('log'))
+        const version = entries.get('renpy_version')?.toString('utf-8').trim()
+        if (version && /^\d+(?:\.\d+){1,5}$/.test(version)) renpyVersion = version
+      } else if (kind === 'persistent') {
+        // Old plain pickles are also possible. Only inflate bounded zlib data.
+        protocol = protocolOf(data) ?? protocolOf(inflateSync(data, { maxOutputLength: SAVE_FILE_BYTES }))
+      }
+    } catch { /* Invalid or unsupported data remains unknown, never silently compatible. */ }
+  }
+  return { protocol, renpyVersion, compatibility: domain === 'python2' && protocol !== null && protocol > 2 ? 'incompatible' : 'unknown' }
+}
 
 export interface SaveMeta {
   /** Name given by the player (extra_info). */

@@ -6,6 +6,7 @@ import { sha1 } from '../util/fsx.js'
 import { HttpError } from '../util/paths.js'
 import { folderKey } from './folders.js'
 import { resolveSaveProfile, type SaveProfile } from './profiles.js'
+import { inspectSaveFormat, SAVE_FILE_BYTES } from './savefile.js'
 import { SaveStore, SHARED_DIRS, isSharedDir } from './store.js'
 
 /** What a person wrote about one of their saves. A save with none of it has no row. */
@@ -64,6 +65,28 @@ export class SaveStores {
     const dir = 'data'
     const store = new SaveStore(join(root, 'saves'), join(root, 'history'), this.cfg.saveHistoryVersions)
     return { profile, store, dir }
+  }
+
+  /**
+   * Read-only inventory of candidate legacy files for an explicitly selected profile.
+   * A matching folder, version hint or low protocol is not permission to migrate.
+   */
+  async inspectLegacy(user: number, gameId: string) {
+    const { profile } = this.profile(user, gameId)
+    const game = this.db.getGame(gameId)!
+    const dir = game.save_dir
+    const store = this.of(user)
+    const candidates = dir ? this.db.allGames().filter((g) => folderKey(g.save_dir) === folderKey(dir)).map((g) => g.id) : []
+    if (!dir || isSharedDir(dir)) return { candidates, files: [] }
+    return store.withFolder(dir, async () => {
+      const files = []
+      for (const file of await store.list(dir)) {
+        const kind = file.name.endsWith('.save') && !file.name.includes('/') ? 'slot' : file.name === 'persistent' || file.name === 'sync/persistent' ? 'persistent' : null
+        const format = kind && file.size <= SAVE_FILE_BYTES ? await inspectSaveFormat(await store.read(dir, file.name), kind, profile.domain) : null
+        files.push({ ...file, format })
+      }
+      return { candidates, files }
+    })
   }
 
   /**

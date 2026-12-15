@@ -45,7 +45,8 @@ const LARGER = {
 // Exercise the actual legacy shell exit signal, bounded diagnostics and non-error shutdown.
 // Legacy desktop singleton adaptation and stale module bytecode regression coverage.
 // Save-profile registry, reused identities and actual storage/history isolation across reopen.
-const TEST_LINES = 16185
+// Bounded save protocol inspection and read-only legacy candidate inventory.
+const TEST_LINES = 16251
 const TEST_ROOM = 100
 
 const problems = []

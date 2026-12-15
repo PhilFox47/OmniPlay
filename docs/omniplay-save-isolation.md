@@ -1,6 +1,6 @@
 # Save isolation migration (0.5.0)
 
-Status: preflight and internal profile storage. The additive schema assigns installation identities, and the internal registry separates accounts, installations and Python generations. SaveStore can address a separate profile root. No live save routes or browser runtime use it yet. Existing files are unchanged. Migration, metadata, account lifecycle and backup integration are still required before activation.
+Status: preflight and internal profile storage. The additive schema assigns installation identities, and the internal registry separates accounts, installations and Python generations. SaveStore can address a separate profile root. No live save routes or browser runtime use it yet. Existing files are unchanged. Legacy candidate files can be inspected with a bounded ZIP or zlib protocol check, without moving them. A low protocol or matching version is still unknown. Migration, metadata, account lifecycle and backup integration are still required before activation.
 
 ## Findings at the 0.4.4 baseline
 
