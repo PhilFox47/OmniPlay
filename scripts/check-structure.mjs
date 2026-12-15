@@ -63,7 +63,8 @@ const LARGER = {
 // Personal file editor permissions, live session exclusion and revision restore.
 // Total conversion archive composition, dependency guards and private MultiPersistent coverage.
 // Loose legacy DDLC Python helper inheritance and mod override regression.
-const TEST_LINES = 16892
+// Valid empty RPA index regression for DDLC archive-name compatibility.
+const TEST_LINES = 16899
 const TEST_ROOM = 100
 
 const problems = []

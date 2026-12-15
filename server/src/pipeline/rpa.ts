@@ -1,4 +1,4 @@
-import { inflateSync } from 'node:zlib'
+import { deflateSync, inflateSync } from 'node:zlib'
 import { Readable } from 'node:stream'
 import { PyObject, unpickle } from '../util/pickle.js'
 import { cleanRelPath } from '../util/paths.js'
@@ -82,6 +82,13 @@ export function parseRpaIndex(compressed: Buffer, header: RpaHeader): RpaFile[] 
     out.push({ name, segments })
   }
   return out
+}
+
+/** A valid RPA with an empty index. Used only after a real archive has been
+ * successfully split into loose/streamed assets. No original data is duplicated. */
+export function emptyRpa(): Buffer {
+  const header = Buffer.from('RPA-3.0 0000000000000022 00000000\n', 'ascii')
+  return Buffer.concat([header, deflateSync(Buffer.from([0x80, 2, 0x7d, 0x2e]))])
 }
 
 /** Reads the archive index, using a ranged read when the entry is seekable. */

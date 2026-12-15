@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Preserve the names of successfully extracted DDLC resource archives using valid empty RPA indexes so mod-template startup checks work with streamed assets.
+
 - Fix legacy DDLC total conversions with their own scripts by inheriting the original loose singleton.py dependency and applying the existing browser compatibility patch.
 
 - Install DDLC mods as independent games from an original PC ZIP and a mod archive. Compose classic overlays or asset inheritance before building, retain source dependencies, and isolate saves, personal files and MultiPersistent. Reinstall and update each mod independently.

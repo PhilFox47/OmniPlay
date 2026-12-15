@@ -242,7 +242,7 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
     const zipPack = new PackWriter(join(work, 'zip.pack'))
     let res
     try {
-      res = await extractProject(src, layout.root, staging, policy, imageConcurrency(cfg.imageConcurrency), ctx, rules, { assets, zip: zipPack, skip }, excluder(settings.exclude))
+      res = await extractProject(src, layout.root, staging, policy, imageConcurrency(cfg.imageConcurrency), ctx, rules, { assets, zip: zipPack, skip, retainDdlcArchives: !!p.conversion }, excluder(settings.exclude))
       // The zip pack is read back, so everything must be on disk first.
       await zipPack.close()
       const aside = legacy ? 0 : await setSourcesAside(join(work, 'zip.pack'), zipPack, assets)

@@ -11,7 +11,7 @@ import { MAX_IMAGE_BYTES } from './image-memory.js'
 import { ImageProcessor, isOptimizableImage, type ImagePolicy } from './optimize.js'
 import type { PackWriter } from './pack.js'
 import { classify, streamsImage, type Placeholder, type ProgressiveRule } from './progressive.js'
-import { rangeKey, streamRpaFile, readRpaIndex, splitRpa, type RpaSink } from './rpa.js'
+import { emptyRpa, rangeKey, streamRpaFile, readRpaIndex, splitRpa, type RpaSink } from './rpa.js'
 
 export type Layout = { kind: 'project'; root: string } | { kind: 'web'; root: string }
 
@@ -87,6 +87,8 @@ export interface ExtractTargets {
   zip: PackWriter
   /** Paths (relative to game/) supplied separately (recipe patches, re-applied mods). */
   skip: Set<string>
+  /** Keep recognizable DDLC RPA names after successful extraction. */
+  retainDdlcArchives?: boolean
 }
 
 const SKIP_GAME = [/^cache\//i, /^saves\//i, /\.rpyb$/i, /(^|\/)\.ds_store$/i, /(^|\/)thumbs\.db$/i, /\.bak$/i]
@@ -344,6 +346,14 @@ export async function extractProject(
     })
     tick(e.size - reported, archiveRel)
     stats.archivesSplit++
+    // DDLC mod templates check config.archives before the splash screen.
+    // Preserve the name of a real, successfully extracted archive without
+    // reintroducing its scripts or downloading its assets twice.
+    if (targets.retainDdlcArchives && /^(audio|fonts|images|scripts)\.rpa$/.test(archiveRel) && !skipped(archiveRel)) {
+      await put('zip', archiveRel, emptyRpa())
+      noteFile(archiveRel)
+      ctx.log('Retained DDLC archive name: ' + archiveRel)
+    }
   }
 
   await limiter.drain()

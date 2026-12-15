@@ -176,6 +176,7 @@ async function waitConversion(job,title) {
 async function verifyConversions() {
   const originalTitle='Doki Doki Literature Club (Conversion Fixture)', classicTitle='OmniPlay Classic Conversion', modernTitle='OmniPlay Modern Conversion'
   const options=(title)=>'define config.name = "'+title+'"\ndefine config.save_directory = "OmniPlay-Conversion-Shared"\ndefine config.screen_width = 640\ndefine config.screen_height = 360\n'
+  const archiveCheck='init -100 python:\n    for name in ("audio", "images", "fonts"):\n        if name not in config.archives:\n            renpy.error("DDLC archive files not found in /game folder.")\n'
   const script='default proof = 0\nlabel main_menu:\n    return\nlabel start:\n    "Conversion fixture."\n    $ renpy.pause(hard=True)\n    return\n'
   const originalPath=await uploadConversionZip('conversion-original.zip',{
     'Original/renpy/__init__.py':'version_tuple = (7, 4, 11, 2)\n',
@@ -191,7 +192,7 @@ async function verifyConversions() {
   })
   const original=await waitConversion(await api('/api/imports','POST',{source:{kind:'archive',path:originalPath}}),originalTitle)
   const classicPath=await uploadConversionZip('conversion-classic.zip',{
-    'Classic/scripts.rpa':fixtureRpa({'options.rpy':options(classicTitle),'script.rpy':script,'images/proof.txt':'classic override'}),
+    'Classic/scripts.rpa':fixtureRpa({'options.rpy':options(classicTitle),'script.rpy':script,'splash.rpy':archiveCheck,'images/proof.txt':'classic override'}),
   })
   const conversion={kind:'ddlc',baseArchive:originalPath,strategy:'auto'}
   const classic=await waitConversion(await api('/api/imports','POST',{source:{kind:'archive',path:classicPath},conversion}),classicTitle)
@@ -210,6 +211,7 @@ async function verifyConversions() {
   const loosePath=await uploadConversionZip('conversion-loose.zip',{
     'Loose/game/options.rpy':options(looseTitle),
     'Loose/game/script.rpy':script,
+    'Loose/game/splash.rpy':archiveCheck,
     'Loose/game/definitions.rpy':'python early:\n    import singleton\n    instance = singleton.SingleInstance()\n    assert not instance.initialized\n',
   })
   const loose=await waitConversion(await api('/api/imports','POST',{source:{kind:'archive',path:loosePath},conversion}),looseTitle)
@@ -217,10 +219,12 @@ async function verifyConversions() {
   assert.equal(loose.source.conversion.strategy,'assets')
   const loosePage=await open(loose,true)
   assert.equal(await execute(loosePage,'result = not instance.initialized'),true)
+  assert.equal(await execute(loosePage,'result = "scripts" not in config.archives and all(n in config.archives for n in ("audio", "images", "fonts"))'),true)
   await loosePage.context().close()
   const modernPath=await uploadConversionZip('conversion-modern.zip',{
     'Modern/game/options.rpy':options(modernTitle),
     'Modern/game/script.rpy':script,
+    'Modern/game/splash.rpy':archiveCheck,
     'Modern/renpy/vc_version.py':"version = '8.5.3'\n",
     'Modern/lib/py3-windows-x86_64/python3.dll':'version marker',
   })

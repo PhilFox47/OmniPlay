@@ -11,7 +11,7 @@ import { openZip, type SourceEntry } from '../pipeline/archive.js'
 import { detectLayout } from '../pipeline/project.js'
 import { combineDdlc, ddlcBaseRoot } from '../pipeline/conversion.js'
 import type { ArchiveSource } from '../pipeline/archive.js'
-import { readRpaIndex, splitRpa, streamRpaFile } from '../pipeline/rpa.js'
+import { emptyRpa, readRpaIndex, splitRpa, streamRpaFile } from '../pipeline/rpa.js'
 
 /** Minimal protocol-2 pickle writer for {str: [(int, int, bytes)]}. */
 function pickleIndex(index: Record<string, Array<[number, number, Buffer]>>): Buffer {
@@ -78,6 +78,13 @@ const files = {
 }
 
 describe('RPA streaming split', () => {
+  it('creates a valid empty RPA index for already extracted DDLC archives', async () => {
+    const data = emptyRpa()
+    const entry: SourceEntry = { path: 'game/audio.rpa', size: data.length, seekable: true, open: async range => Readable.from([range ? data.subarray(range.start, range.end) : data]) }
+    const index = await readRpaIndex(entry)
+    expect(index?.header.version).toBe('RPA-3.0')
+    expect(index?.files).toEqual([])
+  })
   for (const compress of [true, false]) {
     it(`extracts every file from a ${compress ? 'deflated' : 'stored'} zip entry`, async () => {
       const zip = await zipOf({ 'MyGame-1.0-pc/game/archive.rpa': buildRpa(files, 0x5a5a1234, true), 'MyGame-1.0-pc/game/script.rpy': Buffer.from('label start:') }, compress)
