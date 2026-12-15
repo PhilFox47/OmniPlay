@@ -3,6 +3,7 @@ import { mkdir, readFile, readdir, rm, stat, unlink, writeFile } from 'node:fs/p
 import { basename, join, relative } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { Router } from 'express'
+import { assertArchiveRemovable, conversionOf, conversionRequest } from './conversions.js'
 import { KEEP_DOWNLOADS, archiveIdentity, publishUpload } from './archives.js'
 import { parseJson, type GameSource } from '../db.js'
 import { INSPECT_VERSION, enqueueImport, inspectArchive } from '../pipeline/import.js'
@@ -123,6 +124,8 @@ export function createLibraryRouter(deps: Services): Router {
     const rel = cleanRelPath(req.query['path'])
     const full = safeJoin(cfg.archivesDir, rel)
     if (!(await exists(full)) || catalog.archiveHidden(rel)) throw new HttpError(404, 'Archive not found')
+    assertArchiveRemovable(db, rel)
+    if (jobs.isBusy()) throw new HttpError(409, 'Wait for install jobs to finish before deleting a download')
     await unlink(full)
     db.deleteArchive(rel)
     res.json({ ok: true })
@@ -149,11 +152,22 @@ export function createLibraryRouter(deps: Services): Router {
       const st = await stat(safeJoin(cfg.archivesDir, rel)).catch(() => null)
       if ((st && catalog.archiveHidden(rel, st.size)) || (typeof b.recipeId === 'string' && catalog.isAdultId(b.recipeId) && deps.content.hidesRecipe(true))) throw new HttpError(404, 'Game not found')
     }
+    const previous = b.game ? conversionOf(db.getGame(b.game)!.source) : undefined
+    const conversion = conversionRequest(b.conversion) ?? previous
+    if (conversion) {
+      if (cfg.demo) throw new HttpError(403, 'Mod installations are not available in the demo')
+      if (b.game && !previous) throw new HttpError(409, 'A mod cannot replace another game')
+      if (previous && conversion.baseArchive !== previous.baseArchive) throw new HttpError(409, 'Install a new mod to change its base archive')
+      if (conversion.baseArchive === rel) throw new HttpError(400, 'Choose a different original DDLC archive')
+      const base = await stat(safeJoin(cfg.archivesDir, conversion.baseArchive)).catch(() => null)
+      if (!base?.isFile() || catalog.archiveHidden(conversion.baseArchive, base.size)) throw new HttpError(404, 'Original DDLC archive not found')
+    }
     const jobId = enqueueImport(jobs, {
-      source,
+      source: { kind: 'archive', path: rel },
       game: b.game || undefined,
+      ...(conversion ? { conversion } : {}),
       ...(b.separate ? { separate: true } : {}),
-      recipeId: typeof b.recipeId === 'string' ? b.recipeId : undefined,
+      recipeId: !conversion && typeof b.recipeId === 'string' ? b.recipeId : undefined,
       engine: typeof b.engine === 'string' ? b.engine : undefined,
       reapplyMods: !!b.reapplyMods,
     })

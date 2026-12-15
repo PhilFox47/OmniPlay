@@ -25,6 +25,10 @@ import type { ArchiveInfo, EngineInfo } from '../shared/api.js'
 import { extractHtml, storyId, versionFromName } from './html.js'
 import { artemisSaveDir, packArtemis } from './artemis.js'
 import { detectLayout, extractProject } from './project.js'
+import { combineDdlc, ddlcBaseRoot } from './conversion.js'
+import { archiveNeeded, conversionOf } from '../library/conversions.js'
+import { storyFilesPolicy } from '../shared/project-files.js'
+import type { ConversionRequest } from '../shared/conversions.js'
 import { readRpaIndex, splitRpa } from './rpa.js'
 
 export interface ImportParams {
@@ -34,6 +38,7 @@ export interface ImportParams {
   game?: string
   /** Explicitly create another independent Ren'Py installation. */
   separate?: boolean
+  conversion?: ConversionRequest
   recipeId?: string
   /** Engine version to build with instead of the recipe's or the newest matching one. */
   engine?: string
@@ -76,7 +81,7 @@ export async function runImport(ctx: JobContext<ImportParams>, deps: ImportDeps)
   const result = await install(ctx, deps)
   // After install() closed the archive: on NFS, deleting an open file leaves a hidden copy behind.
   // Keep the original archive for experimental native-engine reinstalls and rollback.
-  if (!ctx.params.separate && !(result && typeof result === 'object' && 'family' in result && result.family === 'artemis')) await deleteSource(ctx, deps)
+  if (!ctx.params.separate && !ctx.params.conversion && !(result && typeof result === 'object' && 'ddlcBase' in result && result.ddlcBase) && !(result && typeof result === 'object' && 'family' in result && result.family === 'artemis')) await deleteSource(ctx, deps)
   return result
 }
 
@@ -84,6 +89,7 @@ export async function runImport(ctx: JobContext<ImportParams>, deps: ImportDeps)
 export async function deleteSource(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise<void> {
   if (keepDownloads(deps.cfg, deps.db)) return
   const rel = cleanRelPath(ctx.params.source.path)
+  if (archiveNeeded(deps.db, rel)) return
   const path = safeJoin(deps.cfg.archivesDir, rel)
   try {
     const st = await stat(path)
@@ -99,6 +105,12 @@ export async function deleteSource(ctx: JobContext<ImportParams>, deps: ImportDe
 async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise<unknown> {
   const { cfg, db, builds, engines, catalog, content } = deps
   const p = ctx.params
+  const target = p.game ? db.getGame(p.game) : null
+  const previousConversion = target ? conversionOf(target.source) : undefined
+  if (p.game && p.conversion && !previousConversion) throw new HttpError(409, 'A mod cannot replace another game')
+  if (previousConversion && !p.conversion) throw new HttpError(409, 'Use the mod reinstall or update workflow')
+  if (previousConversion && p.conversion?.baseArchive !== previousConversion.baseArchive) throw new HttpError(409, 'Use a new installation to change the mod base')
+  if (p.conversion && p.recipeId) throw new HttpError(400, 'A mod installation has its own identity, not a base game recipe')
   if (p.separate && p.game) throw new HttpError(409, 'Choose a separate installation or an update target, not both')
   const work = join(cfg.workDir, ctx.id)
   await rm(work, { recursive: true, force: true })
@@ -123,7 +135,7 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
       if (!recipe) throw new Error(`Recipe ${p.recipeId} is not in the catalog`)
       const auto = catalog.match({ name: source.archive, size: source.size, sha256: source.sha256 })
       match = auto?.recipe.id === recipe.id ? auto : { recipe, release: null, exact: false }
-    } else {
+    } else if (!p.conversion) {
       match = catalog.match({ name: source.archive, size: source.size, sha256: source.sha256 })
     }
     // The route refuses adult games up front; this catches a switch to off while the job waited.
@@ -140,6 +152,24 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
       await extractWithBsdtar(archivePath, join(work, 'raw'), ctx.signal, (l) => ctx.log(l))
       src = await openDir(join(work, 'raw'))
     } else throw new Error('Unsupported archive format (expected zip, 7z, rar or tar)')
+    if (p.conversion) {
+      const baseRel = cleanRelPath(p.conversion.baseArchive)
+      if (baseRel === source.archive) throw new HttpError(400, 'Choose a different original DDLC archive')
+      const basePath = safeJoin(cfg.archivesDir, baseRel)
+      const baseStat = await stat(basePath).catch(() => null)
+      if (!baseStat?.isFile() || catalog.archiveHidden(baseRel, baseStat.size)) throw new HttpError(404, 'Original DDLC archive not found')
+      if (await sniffArchive(basePath) !== 'zip') throw new HttpError(400, 'Use the original DDLC PC ZIP as the base')
+      const baseSha256 = await sha256File(basePath)
+      if (previousConversion && baseSha256 !== previousConversion.baseSha256) throw new HttpError(409, 'The original archive has changed. Install a new mod copy or restore the original archive')
+      source.sha256 = await sha256File(archivePath)
+      const base = await openZip(basePath)
+      try {
+        const combined = await combineDdlc(base, src, p.conversion.strategy)
+        src = combined.source
+        source.conversion = { kind: 'ddlc', baseArchive: baseRel, baseSha256, strategy: combined.strategy, title: p.conversion.title }
+        ctx.log('DDLC mod: ' + combined.strategy + ', inherited ' + combined.inherited + ' entries from ' + baseRel)
+      } catch (e) { base.close(); throw e }
+    } else if (ddlcBaseRoot(src.entries) !== null) source.ddlcBase = true
     const layout = detectLayout(src.entries)
     if (!layout) {
       if (p.separate) throw new HttpError(409, 'Separate installations are for Ren’Py games only')
@@ -217,7 +247,7 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
     } finally {
       await Promise.allSettled([assets.close(), zipPack.close()])
     }
-    const mutablePolicy = projectPolicyFor({ title: res.meta.title ?? match?.recipe.title, saveDir: match?.recipe.saveDir ?? res.meta.saveDir, recipeId: match?.recipe.id }, match?.recipe.build?.mutableFiles)
+    const mutablePolicy = p.conversion ? storyFilesPolicy() : projectPolicyFor({ title: res.meta.title ?? match?.recipe.title, saveDir: match?.recipe.saveDir ?? res.meta.saveDir, recipeId: match?.recipe.id }, match?.recipe.build?.mutableFiles)
     const rootFiles = new Map<string, Buffer>()
     const rootNames = new Set<string>()
     let rootBytes = 0
@@ -246,14 +276,15 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
     const meta = res.meta
     // A recipe's folder was checked by playing; detection reads options.rpy, which other scripts
     // can override (Hero's Harem Guild sets another folder later).
-    const saveDir = match?.recipe.saveDir ?? meta.saveDir
+    const saveDir = match?.recipe.saveDir ?? meta.saveDir ?? (p.conversion ? 'DDLC-Mod' : undefined)
 
     // 6. Game id: the existing game, the recipe, or the title.
-    const existing = existingGame(db, p.game, match?.recipe.id, saveDir, p.separate)
+    const existing = existingGame(db, p.game, match?.recipe.id, saveDir, p.separate || (!!p.conversion && !p.game))
     if (p.game && !existing) throw new HttpError(404, `Game ${p.game} not found`)
     if (existing?.family === 'artemis') throw new HttpError(409, 'Cannot replace an Artemis game with Ren’Py')
     if (existing?.engine && existing.engine.split('.')[0] !== engine.split('.')[0] && !p.engine) throw new HttpError(409, 'Changing Python generations may make existing saves incompatible. Choose the engine explicitly in Reinstall.')
-    const id = existing?.id ?? (match && !db.getGame(match.recipe.id) ? match.recipe.id : builds.uniqueId(match?.recipe.title || meta.title || basename(archivePath).replace(/\.[^.]+$/, '')))
+    const modTitle = p.conversion ? p.conversion.title || (meta.title && !/^Doki Doki Literature Club!?$/i.test(meta.title.trim()) ? meta.title : basename(archivePath).replace(/\.[^.]+$/, '')) : undefined
+    const id = existing?.id ?? (match && !db.getGame(match.recipe.id) ? match.recipe.id : builds.uniqueId(modTitle || match?.recipe.title || meta.title || basename(archivePath).replace(/\.[^.]+$/, '')))
     if (!isSlug(id)) throw new Error(`Invalid game id ${id}`)
 
     // 7. game.zip.
@@ -293,7 +324,7 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
       streamed: asm.streamed,
       zipBytes: asm.zipBytes,
       mods: p.reapplyMods && existing ? await modsInfo(deps, existing.id) : null,
-      ...(mutablePolicy ? { projectPolicy: mutablePolicy, projectBase: sha1(JSON.stringify([source.sha256, engine, settings.exclude ?? [], [...extra].map(([name, data]) => [name, sha1(data)]).sort()])) } : {}),
+      ...(mutablePolicy ? { projectPolicy: mutablePolicy, projectBase: sha1(JSON.stringify([source.sha256, source.conversion?.baseSha256, source.conversion?.strategy, engine, settings.exclude ?? [], [...extra].map(([name, data]) => [name, sha1(data)]).sort()])) } : {}),
     }
     await builds.writeInfo(staging, info)
     await mkdir(builds.gameDir(id), { recursive: true })
@@ -332,15 +363,15 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
     }
     if (existing) db.updateGame(id, row)
     else {
-      const title = meta.title || match?.recipe.title || id
-      db.insertGame({ id, title, ...row, isolated_saves: 1, ...(p.separate ? { separate_installation: 1 } : {}) })
-      if (p.separate) db.setSetting('omniplay:metadata:' + id, { title: `${title} (Copy ${id})`.slice(0, 200) })
+      const title = modTitle || meta.title || match?.recipe.title || id
+      db.insertGame({ id, title, ...row, isolated_saves: 1, ...(p.separate || p.conversion ? { separate_installation: 1 } : {}) })
+      if (p.separate && !p.conversion) db.setSetting('omniplay:metadata:' + id, { title: `${title} (Copy ${id})`.slice(0, 200) })
     }
 
     await builds.prune(id, previous)
     await engines.prune()
     ctx.log(`Installed ${id} (build ${build}, engine ${engine}, ${(size.bytes / 1e9).toFixed(2)} GB)`)
-    return { game: id, build, engine, size: size.bytes, zipBytes: asm.zipBytes, saveDir, title: meta.title, version: meta.version, images: info.images, recipe: match?.recipe.id ?? null }
+    return { game: id, build, engine, ddlcBase: !!source.ddlcBase, size: size.bytes, zipBytes: asm.zipBytes, saveDir, title: modTitle || meta.title, version: meta.version, images: info.images, recipe: match?.recipe.id ?? null }
   } finally {
     src?.close()
     await rm(work, { recursive: true, force: true }).catch(() => {})
@@ -477,7 +508,7 @@ async function modsInfo(deps: ImportDeps, id: string): Promise<BuildInfo['mods']
 // ---- Archive inspection (fast, no extraction) ------------------------------
 
 /** Bump when inspectArchive learns to find more. 2: Ren'Py 7 versions. 3: other engines. 4: browser game start pages. 5: Artemis PF8 recognition. 6: experimental Artemis import. 7: persistent Artemis saves. 8: older Ren'Py version detection. */
-export const INSPECT_VERSION = 8
+export const INSPECT_VERSION = 9
 
 /**
  * Reads metadata from a zip without extracting it. Script archives (.rpa) are
@@ -491,7 +522,7 @@ export async function inspectArchive(path: string): Promise<ArchiveInfo> {
   try {
     const layout = detectLayout(src.entries)
     const engine = await detectEngine(src.entries, layout)
-    const info: ArchiveInfo = { type, layout: layout?.kind ?? null, files: src.entries.length, engine: engine ?? undefined, v: INSPECT_VERSION }
+    const info: ArchiveInfo = { type, layout: layout?.kind ?? null, files: src.entries.length, engine: engine ?? undefined, v: INSPECT_VERSION, ...(ddlcBaseRoot(src.entries) !== null ? { ddlcBase: true } : {}) }
     if (engine && engine.family !== 'renpy') info.title = engine.title
     if (engine?.family === 'artemis' && engine.installable) info.saveDir = artemisSaveDir(engine)
     if (!layout || layout.kind === 'web') return info

@@ -1,0 +1,115 @@
+import { basename } from 'node:path'
+import { HttpError, cleanRelPath } from '../util/paths.js'
+import type { ArchiveSource, SourceEntry } from './archive.js'
+import { detectLayout } from './project.js'
+import { readRpaIndex } from './rpa.js'
+import type { ConversionStrategy } from '../shared/conversions.js'
+
+const ORIGINAL_ARCHIVES = ['audio.rpa', 'fonts.rpa', 'images.rpa', 'scripts.rpa']
+const script = /\.(?:rpyc?|rpymc?)$/i
+const rpa = /\.rpa$/i
+const privateData = /^game\/(?:saves(?:\/|$)|cache\/(?!build_info\.json$)|firstrun$)|(?:^|\/)(?:persistent|security_keys\.txt)$|\.save$/i
+const rootData = /^(?:characters\/[A-Za-z0-9_-]+\.chr|progressive_download\.txt|web-icon\.png|web-presplash[^/]*|hxppy thxughts\.png|CAN YOU HEAR ME\.txt|have a nice weekend!|i{4,116}\.txt)$/
+const engineData = /^(?:renpy\/|lib\/|python\d+\.dll$)/
+const allowed = (path: string) => !privateData.test(path) && (path.startsWith('game/') || rootData.test(path) || engineData.test(path))
+const scriptKey = (name: string) => name.toLowerCase().replace(/(\.rpym?)c$/, '$1')
+
+/** A conservative signature of the original PC distribution, not a claim of
+ * publisher authenticity. The chosen archive is subsequently pinned by hash. */
+export function ddlcBaseRoot(entries: SourceEntry[]): string | null {
+  const layout = detectLayout(entries)
+  if (layout?.kind !== 'project') return null
+  const root = layout.root
+  const paths = new Set(entries.map(e => e.path))
+  return ORIGINAL_ARCHIVES.every(name => paths.has(root + 'game/' + name)) &&
+    ['monika','sayori','natsuki','yuri'].every(name => paths.has(root + 'characters/' + name + '.chr')) &&
+    paths.has(root + 'renpy/__init__.py') ? root : null
+}
+
+function relativeEntries(src: ArchiveSource, root: string, flat = false): Map<string, SourceEntry> {
+  const files = new Map<string, SourceEntry>(), seen = new Set<string>()
+  for (const entry of src.entries) {
+    if (!entry.path.startsWith(root) || entry.path.includes('__MACOSX/')) continue
+    let name = cleanRelPath(entry.path.slice(root.length))
+    if (flat && !rootData.test(name) && !engineData.test(name)) name = 'game/' + name
+    if (!allowed(name)) continue
+    const key = name.toLowerCase()
+    if (seen.has(key)) throw new HttpError(400, 'The mod archive contains duplicate or case-colliding paths')
+    seen.add(key)
+    files.set(name, { ...entry, path: name })
+  }
+  return files
+}
+
+function modRoot(entries: SourceEntry[]): { root: string; flat: boolean } {
+  const layout = detectLayout(entries)
+  if (layout?.kind === 'web') throw new HttpError(400, 'Use the mod PC archive, not a web build')
+  if (layout?.kind === 'project') return { root: layout.root, flat: false }
+  // Many older mods ship the contents of game/ directly, optionally wrapped
+  // in one folder named after the mod. Reject ambiguous competing roots.
+  const candidates = new Map<string, number>()
+  for (const entry of entries) {
+    if (entry.path.includes('__MACOSX/')) continue
+    if (!(script.test(entry.path) || rpa.test(entry.path))) continue
+    const root = entry.path.slice(0, entry.path.lastIndexOf('/') + 1)
+    candidates.set(root, (candidates.get(root) ?? 0) + 1)
+  }
+  const ranked = [...candidates].sort((a,b) => b[1]-a[1] || a[0].length-b[0].length)
+  if (!ranked.length || ranked.length > 1 && ranked[0]![1] === ranked[1]![1]) throw new HttpError(400, 'The mod has no clear game folder. Use an archive with a single Ren’Py project')
+  return { root: ranked[0]![0], flat: true }
+}
+
+/** Build a read-only virtual source. Mod files override inherited files, even
+ * across differently named RPA archives. Original scripts are only inherited
+ * for classic overlays. Never inherit desktop saves, caches or firstrun. */
+export async function combineDdlc(base: ArchiveSource, mod: ArchiveSource, requested: ConversionStrategy): Promise<{ source: ArchiveSource; strategy: 'overlay' | 'assets'; inherited: number }> {
+  const root = ddlcBaseRoot(base.entries)
+  if (root === null) throw new HttpError(400, 'Choose an original DDLC PC archive with the four original RPA archives and character files')
+  const layout = modRoot(mod.entries)
+  const original = relativeEntries(base, root)
+  const modifications = relativeEntries(mod, layout.root, layout.flat)
+  const ownRuntime = [...modifications.keys()].some(n => engineData.test(n))
+  const modScripts = new Set<string>()
+  let scriptArchive = false
+  for (const [name, entry] of modifications) {
+    if (!name.startsWith('game/')) continue
+    const rel = name.slice(5)
+    if (script.test(rel)) modScripts.add(scriptKey(rel))
+    if (rpa.test(rel)) {
+      const index = await readRpaIndex(entry)
+      if (!index) throw new HttpError(400, 'Cannot inspect mod archive ' + basename(name))
+      const names = index.files.filter(file => script.test(file.name)).map(file => scriptKey(file.name))
+      if (names.length && /(?:^|\/)scripts\.rpa$/i.test(rel)) scriptArchive = true
+      for (const n of names) modScripts.add(n)
+    }
+  }
+  if (!modScripts.size) throw new HttpError(400, 'No Ren’Py scripts were found in the mod')
+  const strategy = requested === 'auto' ? (ownRuntime ? 'assets' : scriptArchive ? 'overlay' : 'assets') : requested
+  const names = new Set([...modifications.keys()].map(n => n.toLowerCase()))
+  const entries = [...modifications.values()]
+  let inherited = 0
+  for (const [name, entry] of original) {
+    if (names.has(name.toLowerCase())) continue
+    if (engineData.test(name) && ownRuntime) continue
+    if (name.startsWith('game/')) {
+      const rel = name.slice(5)
+      if (strategy === 'assets' && !['audio.rpa','fonts.rpa','images.rpa'].includes(rel.toLowerCase())) continue
+      if (script.test(rel) && modScripts.has(scriptKey(rel))) continue
+      // Loose mod scripts must not coexist with inherited compiled versions
+      // of the same script inside the original archive (or vice versa).
+      if (rpa.test(rel)) {
+        const index = await readRpaIndex(entry)
+        if (!index) throw new HttpError(400, 'Cannot inspect inherited archive ' + basename(name))
+        const omit = new Set(index.files.filter(file => script.test(file.name) && (strategy === 'assets' || modScripts.has(scriptKey(file.name)))).map(file => file.name))
+        entries.push({ ...entry, inherited: true, omit })
+        inherited++
+        continue
+      }
+    }
+    // Base metadata must not become the mod's title or version.
+    if (name === 'game/cache/build_info.json') continue
+    entries.push({ ...entry, inherited: true })
+    inherited++
+  }
+  return { source: { kind: 'zip', entries, close() { try { mod.close() } finally { base.close() } } }, strategy, inherited }
+}

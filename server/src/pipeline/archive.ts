@@ -12,6 +12,9 @@ export interface SourceEntry {
   size: number
   /** True when byte ranges can be read without decompressing from the start. */
   seekable: boolean
+  /** A total conversion reads mod archives before inherited archives. */
+  inherited?: boolean
+  omit?: ReadonlySet<string>
   open(range?: { start: number; end: number }): Promise<Readable>
 }
 

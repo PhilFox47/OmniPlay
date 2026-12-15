@@ -263,8 +263,9 @@ export async function extractProject(
   }
 
   // Phase B: archives, in name order. The first archive holding a name wins.
-  rpas.sort((a, b) => a.rel.localeCompare(b.rel))
+  rpas.sort((a, b) => Number(!!a.e.inherited) - Number(!!b.e.inherited) || a.rel.localeCompare(b.rel))
   for (const { rel: archiveRel, e } of rpas) {
+    ranges.clear()
     ctx.checkAbort()
     let index = null
     try {
@@ -281,7 +282,7 @@ export async function extractProject(
     }
     ctx.log(`Splitting ${archiveRel}: ${index.files.length} files (${index.header.version})`)
     let reported = 0
-    await splitRpa(e, index.files, {
+    await splitRpa(e, e.omit ? index.files.filter(file => !e.omit!.has(file.name)) : index.files, {
       signal: ctx.signal,
       onProgress: (bytes) => {
         tick(bytes - reported, archiveRel)

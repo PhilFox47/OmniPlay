@@ -3,6 +3,7 @@ import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import express, { Router, type Request } from 'express'
 import multer from 'multer'
+import { assertArchiveRemovable } from '../library/conversions.js'
 import { enqueueImport } from '../pipeline/import.js'
 import { toGame } from './game.js'
 import { editMetadata } from './metadata.js'
@@ -85,6 +86,7 @@ export function createGamesRouter(deps: Services): Router {
     const source = parseJson<GameSource>(g.source, {})
     if (!source.archive) throw new HttpError(404, 'No download is known for this game')
     const rel = cleanRelPath(source.archive)
+    assertArchiveRemovable(db, rel)
     await unlink(safeJoin(cfg.archivesDir, rel)).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') throw new HttpError(404, 'Download not found')
       throw error
@@ -102,7 +104,8 @@ export function createGamesRouter(deps: Services): Router {
     const jobId = enqueueImport(jobs, {
       source: { kind: 'archive', path: src.archive },
       game: g.id,
-      recipeId: g.recipe_id || undefined,
+      ...(src.conversion ? { conversion: src.conversion } : {}),
+      recipeId: src.conversion ? undefined : g.recipe_id || undefined,
       engine: typeof req.body?.engine === 'string' && req.body.engine ? req.body.engine : undefined,
       reapplyMods: !!req.body?.reapplyMods,
     })

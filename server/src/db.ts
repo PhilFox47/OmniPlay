@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { isRenpy } from './shared/family.js'
+import type { ConversionSource } from './shared/conversions.js'
 import { initializeLibrary } from './db-schema.js'
 
 export type GameStatus = 'installed' | 'not_installed' | 'installing'
@@ -12,6 +13,8 @@ export interface GameSource {
   archive?: string
   size?: number
   sha256?: string
+  ddlcBase?: boolean
+  conversion?: ConversionSource
 }
 
 export interface BuildOptions {

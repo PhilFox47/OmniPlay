@@ -33,6 +33,8 @@ export interface GameMetadata {
   summary?: string
 }
 
+import type { ConversionSource } from './conversions.js'
+
 export interface Game {
   id: string
   title: string
@@ -78,7 +80,7 @@ export interface Game {
   fileCount: number
   screen: [number, number] | null
   saveDir: string | null
-  source: { archive: string | null; size: number | null }
+  source: { archive: string | null; size: number | null; ddlcBase?: boolean; conversion?: ConversionSource }
   canReinstall: boolean
   recipe: { id: string; links: Record<string, string>; continuesFrom: string[]; status: string | null } | null
   /** A newer working release listed in the catalog. */
@@ -243,6 +245,7 @@ export interface ArchiveInfo {
   version?: string
   saveDir?: string
   renpyVersion?: string
+  ddlcBase?: boolean
   files: number
   /** What made the game (Ren'Py, Twine, Godot…), and whether it installs. */
   engine?: EngineInfo

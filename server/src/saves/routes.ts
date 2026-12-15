@@ -10,6 +10,7 @@ import { cachedCompatibility, cachedSaveMeta, cachedSceneHash } from './cache.js
 import { createSavesImportRouter } from './import-routes.js'
 import { SHARED_DIRS, type SaveStore } from './store.js'
 import { folderKey } from './folders.js'
+import { conversionOf } from '../library/conversions.js'
 import { usesSaveProfile } from './profiles.js'
 import { ProjectFilesStore } from './project-files.js'
 import { createProjectManagementRouter } from './project-management-routes.js'
@@ -99,7 +100,7 @@ function gameSaves(s: Services): Router {
     if (slash < 1) throw new HttpError(400, 'Path must be inside a save folder')
     const top = rel.slice(0, slash), name = rel.slice(slash + 1)
     if (top === 'tokens') return { dir: top, name, store: s.saves, noteDir: null }
-    if (top === 'persistent') return { dir: top, name, store: saveStores.sharedPersistent(me(), active.profile.domain), noteDir: null }
+    if (top === 'persistent') return { dir: top, name, store: conversionOf(g.source) ? active.store : saveStores.sharedPersistent(me(), active.profile.domain), noteDir: null }
     if (!g.save_dir || top !== g.save_dir) throw new HttpError(412, 'The save folder does not belong to this profile')
     return { dir: active.dir, name, store: active.store, noteDir: active.noteDir }
   }
@@ -146,7 +147,7 @@ function gameSaves(s: Services): Router {
     }
     if (active.profile) {
       for (const f of await s.saves.list('tokens')) files.push({ path: 'tokens/' + f.name, data: (await s.saves.read('tokens', f.name)).toString('base64'), mtime: f.mtimeMs })
-      const shared = await saveStores.prepareShared(active.profile)
+      const shared = conversionOf(g.source) ? active.store : await saveStores.prepareShared(active.profile)
       for (const f of await shared.list('persistent')) {
         if (await cachedCompatibility(shared, 'persistent', f, active.profile.domain) !== 'incompatible') files.push({ path: 'persistent/' + f.name, data: (await shared.read('persistent', f.name)).toString('base64'), mtime: f.mtimeMs })
       }

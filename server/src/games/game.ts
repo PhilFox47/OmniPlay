@@ -115,8 +115,8 @@ export async function toGame(game: GameRow, deps: GameParts): Promise<Game> {
     fileCount: row.file_count,
     screen: row.screen_w ? ([row.screen_w, row.screen_h] as [number, number]) : null,
     saveDir: row.save_dir || null,
-    source: { archive: source.archive ?? null, size: source.size ?? null },
-    canReinstall: !!source.archive && (await exists(join(deps.cfg.archivesDir, cleanRelPath(source.archive)))),
+    source: { archive: source.archive ?? null, size: source.size ?? null, ...(source.ddlcBase ? { ddlcBase: true } : {}), ...(source.conversion ? { conversion: source.conversion } : {}) },
+    canReinstall: !!source.archive && (await exists(join(deps.cfg.archivesDir, cleanRelPath(source.archive)))) && (!source.conversion || await exists(join(deps.cfg.archivesDir, cleanRelPath(source.conversion.baseArchive)))),
     recipe: recipe
       ? {
           id: recipe.id,
