@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { constants, renameSync } from 'node:fs'
 import { copyFile, lstat, mkdir, readFile, readdir, rm, utimes } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
