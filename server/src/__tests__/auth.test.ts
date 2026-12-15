@@ -71,8 +71,12 @@ describe('accounts authentication and security', () => {
     const bootB=await request(a.app).get('/api/saves/mod-b/boot').set({...auth,'x-omniplay-save-profile':profileB.profile.id}).expect(200)
     expect(bootA.body.files).toContainEqual(expect.objectContaining({path:'persistent/shared',data:Buffer.from('mod a').toString('base64')}))
     expect(bootB.body.files).not.toContainEqual(expect.objectContaining({path:'persistent/shared'}))
+    // This route test checks the queued parameters. Real builds are exercised by the browser smoke test.
+    a.jobs.register('import', 'Test reinstall', async ctx => ctx.params)
     const job=await request(a.app).post('/api/games/mod-a/reinstall').set(auth).send({}).expect(200)
     expect(JSON.parse(a.db.listJobs().find(j=>j.id===job.body.jobId)!.params)).toMatchObject({game:'mod-a',source:{path:'mod.zip'},conversion})
+    await vi.waitFor(() => expect(a.db.getJob(job.body.jobId)?.status).toBe('done'))
+    await new Promise<void>(resolve => setImmediate(resolve))
   })
   it('edits only owned personal files, guards live sessions and restores revisions without modifying the build', async () => {
     const cfg=config(), a=await start(cfg), admin=await login(a), id=await add(a,admin), player=await login(a,'player','player password')
