@@ -22,6 +22,7 @@ const SCHEMA = `
     screen_w      INTEGER NOT NULL DEFAULT 0,
     screen_h      INTEGER NOT NULL DEFAULT 0,
     save_dir      TEXT NOT NULL DEFAULT '',
+    installation_id TEXT NOT NULL DEFAULT '',
     source        TEXT NOT NULL DEFAULT '{}',
     build_options TEXT NOT NULL DEFAULT '{}',
     adult         INTEGER NOT NULL DEFAULT 0,
@@ -36,6 +37,18 @@ const SCHEMA = `
     play_time      INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX games_save_dir ON games(save_dir);
+  CREATE UNIQUE INDEX games_installation_identity ON games(installation_id) WHERE installation_id != '';
+  -- No foreign keys to mutable library slugs or account rows: archived profiles keep their identity.
+  CREATE TABLE save_profiles (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    user_created_at TEXT NOT NULL,
+    installation_id TEXT NOT NULL,
+    game_id TEXT NOT NULL,
+    domain TEXT NOT NULL CHECK(domain IN ('python2','python3')),
+    created_at TEXT NOT NULL,
+    UNIQUE(user_id, user_created_at, installation_id, domain)
+  );
   CREATE TABLE jobs (
     id          TEXT PRIMARY KEY,
     type        TEXT NOT NULL,
@@ -249,6 +262,8 @@ export function initializeLibrary(raw: DatabaseSync, backupDir: string): void {
   }
   raw.exec('BEGIN')
   reconcileSchema(raw)
+  // Rows created by older releases have no identity. Fill only those rows, in the schema transaction.
+  raw.exec("UPDATE games SET installation_id = lower(hex(randomblob(16))) WHERE installation_id = ''")
   // On first open of an existing release, adopt its migration progress. Never lower a newer marker.
   raw.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)').run(MIGRATION_KEY, String(applied))
   raw.exec('COMMIT')

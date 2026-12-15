@@ -5,6 +5,7 @@ import type { Db } from '../db.js'
 import { sha1 } from '../util/fsx.js'
 import { HttpError } from '../util/paths.js'
 import { folderKey } from './folders.js'
+import { resolveSaveProfile, type SaveProfile } from './profiles.js'
 import { SaveStore, SHARED_DIRS, isSharedDir } from './store.js'
 
 /** What a person wrote about one of their saves. A save with none of it has no row. */
@@ -50,6 +51,19 @@ export class SaveStores {
       this.stores.set(user, s)
     }
     return s
+  }
+
+  /**
+   * Separate storage for an installation and runtime. Not used by the live routes until
+   * migration, account lifecycle, backups and offline clients support the new contract.
+   * Profile keys are internal and never interpreted as an original save directory.
+   */
+  profile(user: number, game: string): { profile: SaveProfile; store: SaveStore; dir: string } {
+    const profile = resolveSaveProfile(this.db, user, game)
+    const root = join(this.folder(user), 'save-profiles', profile.id)
+    const dir = 'data'
+    const store = new SaveStore(join(root, 'saves'), join(root, 'history'), this.cfg.saveHistoryVersions)
+    return { profile, store, dir }
   }
 
   /**

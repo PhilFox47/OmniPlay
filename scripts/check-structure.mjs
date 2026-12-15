@@ -44,7 +44,8 @@ const LARGER = {
 // Preserve diagnostics when the legacy runtime exits before its first frame.
 // Exercise the actual legacy shell exit signal, bounded diagnostics and non-error shutdown.
 // Legacy desktop singleton adaptation and stale module bytecode regression coverage.
-const TEST_LINES = 16113
+// Save-profile registry, reused identities and actual storage/history isolation across reopen.
+const TEST_LINES = 16185
 const TEST_ROOM = 100
 
 const problems = []

@@ -42,7 +42,7 @@ it('migrates the real 4.0 schema to match a fresh library, including column cons
   const fresh = new Db(':memory:')
   try {
     expect(schema(db.raw)).toEqual(schema(fresh.raw))
-    expect(db.getGame('story')).toMatchObject({ title: 'Story' })
+    expect(db.getGame('story')).toMatchObject({ title: 'Story', installation_id: expect.stringMatching(/^[a-f0-9]{32}$/) })
     expect(db.getSetting('adult_level', '')).toBe('shown')
   } finally { db.close(); fresh.close() }
 })

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
@@ -55,6 +56,8 @@ export interface GameRow {
   screen_w: number
   screen_h: number
   save_dir: string
+  /** Stable installation identity, independent of the reusable library slug. */
+  installation_id?: string
   source: string
   build_options: string
   created_at: string
@@ -132,13 +135,13 @@ export class Db {
   }
 
   insertGame(row: Partial<GameRow> & { id: string; title: string }): void {
-    const full: Record<string, SQLInputValue> = { created_at: now(), updated_at: now(), ...(row as Record<string, SQLInputValue>) }
+    const full: Record<string, SQLInputValue> = { created_at: now(), updated_at: now(), ...(row as Record<string, SQLInputValue>), installation_id: randomBytes(16).toString('hex') }
     const keys = Object.keys(full)
     this.raw.prepare(`INSERT INTO games (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`).run(...keys.map((k) => full[k]!))
   }
 
   updateGame(id: string, updates: Partial<GameRow>): boolean {
-    const entries = Object.entries(updates).filter(([k, v]) => k !== 'id' && v !== undefined)
+    const entries = Object.entries(updates).filter(([k, v]) => k !== 'id' && k !== 'installation_id' && v !== undefined)
     if (!entries.length) return !!this.getGame(id)
     entries.push(['updated_at', now()])
     const res = this.raw
