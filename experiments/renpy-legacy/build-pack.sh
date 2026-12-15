@@ -39,21 +39,31 @@ printf '%s\n' 'Unmodified Ren’Py 7.8.7 web binaries and official SDK Python fi
 python3 - "$work/build/game.zip" "$out" "$sdkdir" <<'PY'
 import hashlib, json, pathlib, sys, zipfile
 source, out = sys.argv[1], pathlib.Path(sys.argv[2])
+sdk = pathlib.Path(sys.argv[3])
+# The sample web build can omit classic UI resources it does not use.
+# Preserve original static SDK assets, including theme fonts and their licenses.
+# Never add SDK scripts or desktop binaries through this resource pass.
+common = sdk / 'renpy' / 'common'
+resource_suffixes = {'.png', '.gif', '.jpg', '.jpeg', '.webp', '.avif', '.svg', '.ttf', '.otf', '.ogg', '.wav', '.txt'}
+resources = {asset.relative_to(sdk).as_posix(): asset for asset in sorted(common.rglob('*')) if asset.is_file() and asset.suffix.lower() in resource_suffixes}
+required = {'renpy/common/_theme_threeD/th_box.png', 'renpy/common/_roundrect/rrscrollbar_thumb.png'}
+assert required <= resources.keys(), 'Official SDK is missing classic UI resources: ' + str(required - resources.keys())
 with zipfile.ZipFile(source) as src, zipfile.ZipFile(out / 'renpy.zip', 'w', zipfile.ZIP_DEFLATED) as dst:
     names = [name for name in src.namelist() if not name.endswith('/') and (name.startswith('renpy/') or name == 'main.py' or name == 'web-presplash-default.jpg')]
     assert 'main.py' in names and len(names) >= 100, 'Incomplete official RenPy package'
     for name in names:
-        dst.writestr(name, src.read(name))
+        if name not in resources:
+            dst.writestr(name, src.read(name))
+    for name, asset in resources.items():
+        dst.write(asset, name)
     # Ren'Py adds its project root to sys.path before loading game scripts.
     dst.write('/tmp/legacy-cpython/sets.py', 'sets.py')
-    # Older games still refer to classic common UI assets. Preserve those
-    # omitted from the sample web build if the SDK provides them.
-    sdk = pathlib.Path(sys.argv[3])
-    for asset in (sdk / 'renpy' / 'common' / '_roundrect').rglob('*'):
-        if asset.is_file():
-            name = asset.relative_to(sdk).as_posix()
-            if name not in names:
-                dst.write(asset, name)
+with zipfile.ZipFile(out / 'renpy.zip') as packed:
+    assert len(packed.namelist()) == len(set(packed.namelist())), 'Duplicate engine archive paths'
+    assert resources.keys() <= set(packed.namelist()), 'Incomplete common resource pack'
+    for name in required:
+        assert packed.read(name).startswith(bytes.fromhex('89504e470d0a1a0a')), 'Invalid SDK PNG: ' + name
+print('Packaged ' + str(len(resources)) + ' original common UI and media resources')
 files = {}
 for path in sorted(out.iterdir()):
     body = path.read_bytes()

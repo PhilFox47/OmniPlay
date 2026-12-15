@@ -61,6 +61,9 @@ async function open(game) {
   await page.goto(new URL(game.playUrl,base).href,{timeout:60000})
   await page.waitForFunction(()=>typeof window.renpy_exec==='function'&&window.__renplayRuntime?.state.ready,{},{timeout:90000})
   assert.deepEqual(await execute(page,'import sys, os\nresult = [sys.version_info[0], sum(xrange(4)), open(os.path.join(renpy.config.basedir, "characters", "sample.chr"), "rb").read()]'),[2,6,'original character resource'])
+  // Resolve the original common assets through the running engine's own loader.
+  // The actual bytes must be PNGs, not just paths in the server's ZIP.
+  assert.deepEqual(await execute(page, 'result = [renpy.file(name).read(8).encode("hex") for name in ("_theme_threeD/th_box.png", "_theme_threeD/thslider_full.png", "_roundrect/rrscrollbar_thumb.png", "_theme_austen/au_box.png")]'), Array(4).fill('89504e470d0a1a0a'))
   return page
 }
 try {
