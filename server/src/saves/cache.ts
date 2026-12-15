@@ -1,6 +1,6 @@
 import sharp from 'sharp'
 import { rgbaToThumbHash } from 'thumbhash'
-import { readSaveMeta, readSaveScreenshot } from './savefile.js'
+import { inspectSaveFormat, readSaveMeta, readSaveScreenshot, SAVE_FILE_BYTES } from './savefile.js'
 import type { SaveStore } from './store.js'
 
 /** Metadata cache shared with the library, keyed by store/dir/name/mtime/size. */
@@ -40,4 +40,17 @@ export async function cachedSceneHash(store: SaveStore, dir: string, file: { nam
     if (hashCache.size > 5000) hashCache.delete(hashCache.keys().next().value!)
   }
   return hash
+}
+
+const formatCache = new Map<string, 'incompatible' | 'unknown'>()
+export async function cachedCompatibility(store: SaveStore, dir: string, file: { name: string; mtimeMs: number; size: number }, domain: 'python2' | 'python3') {
+  const key = JSON.stringify([store.root, dir, file.name, file.mtimeMs, file.size, domain])
+  let value = formatCache.get(key)
+  if (!value) {
+    const kind = file.name.endsWith('.save') ? 'slot' : file.name === 'persistent' || file.name === 'sync/persistent' || dir === 'persistent' ? 'persistent' : null
+    value = kind && file.size <= SAVE_FILE_BYTES ? (await inspectSaveFormat(await store.read(dir, file.name), kind, domain)).compatibility : 'unknown'
+    formatCache.set(key, value)
+    if (formatCache.size > 5000) formatCache.delete(formatCache.keys().next().value!)
+  }
+  return value
 }

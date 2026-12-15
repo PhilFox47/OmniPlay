@@ -16,6 +16,10 @@ function activationKey(user: number, createdAt: string, installation: string): s
   return 'omniplay:save-isolation:' + user + ':' + createdAt + ':' + installation
 }
 
+export function profileActivationRecorded(db: Db, profile: SaveProfile): boolean {
+  return db.getSetting(activationKey(profile.user_id, profile.user_created_at, profile.installation_id), false)
+}
+
 export function activateSaveProfiles(db: Db, profile: SaveProfile): void {
   db.setSetting(activationKey(profile.user_id, profile.user_created_at, profile.installation_id), true)
 }

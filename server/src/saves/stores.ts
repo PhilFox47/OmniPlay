@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
-import { readdir } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Config } from '../config.js'
 import type { Db } from '../db.js'
 import { sha1 } from '../util/fsx.js'
 import { HttpError } from '../util/paths.js'
 import { folderKey } from './folders.js'
-import { activateSaveProfiles, profilesFor, resolveSaveProfile, type SaveProfile } from './profiles.js'
+import { activateSaveProfiles, profileActivationRecorded, profilesFor, resolveSaveProfile, type SaveProfile } from './profiles.js'
 import { inspectSaveFormat, SAVE_FILE_BYTES } from './savefile.js'
 import { migrateLegacyProfile, type MigrationSelection } from './migration.js'
 import { SaveStore, SHARED_DIRS, isSharedDir } from './store.js'
@@ -141,7 +141,24 @@ export class SaveStores {
           if (current.id !== target.profile.id || this.db.getGame(gameId)?.save_dir !== dir) throw new HttpError(409, 'The installation or save profile changed')
         },
       })
-      if (activate) activateSaveProfiles(this.db, target.profile)
+      if (activate && !profileActivationRecorded(this.db, target.profile)) {
+        const archive = join(this.folder(user), 'save-profiles', target.profile.id, 'legacy', 'metadata.json')
+        const { notes } = JSON.parse(await readFile(archive, 'utf8')) as { notes: Array<SaveNote & { file: string; hash: string }> }
+        const selected = new Set(result.selected.map(file => file.name))
+        const copies = []
+        for (const note of notes) {
+          if (!selected.has(note.file) || !isSlot(note.file)) continue
+          const hash = sha1(await target.store.read(target.dir, note.file))
+          if (!note.hash || note.hash === hash) copies.push({ note, hash })
+        }
+        this.db.raw.exec('BEGIN IMMEDIATE')
+        try {
+          const insert = this.db.raw.prepare('INSERT OR IGNORE INTO save_meta (user_id, save_dir, file, title, note, pinned_at, hash) VALUES (?, ?, ?, ?, ?, ?, ?)')
+          for (const { note, hash } of copies) insert.run(user, target.noteDir, note.file, note.title, note.note, note.pinned_at, hash)
+          activateSaveProfiles(this.db, target.profile)
+          this.db.raw.exec('COMMIT')
+        } catch (error) { this.db.raw.exec('ROLLBACK'); throw error }
+      }
       return result
     }))
   }
@@ -313,10 +330,22 @@ export class SaveStores {
     this.db.raw.prepare('INSERT OR IGNORE INTO save_meta (user_id, save_dir, file, title, note, pinned_at, hash) SELECT ?, save_dir, file, title, note, pinned_at, hash FROM save_meta WHERE user_id = ?').run(to, from)
   }
 
+  /** Drain all known profile stores as well as the legacy store before moving the account root. */
+  async pauseWrites(user: number): Promise<void> {
+    const ids = this.db.raw.prepare('SELECT id FROM save_profiles WHERE user_id = ?').all(user) as Array<{ id: string }>
+    await Promise.all([this.of(user), ...ids.map(p => this.profiles.get(p.id)).filter((s): s is SaveStore => !!s)].map(s => s.pauseWrites()))
+  }
+
+  resumeWrites(user: number): void {
+    this.of(user).resumeWrites()
+    for (const p of this.db.raw.prepare('SELECT id FROM save_profiles WHERE user_id = ?').all(user) as Array<{ id: string }>) this.profiles.get(p.id)?.resumeWrites()
+  }
+
   /** Forgets a removed person's notes. Their folder is moved aside by the caller. */
   forget(user: number): void {
     this.db.raw.prepare('DELETE FROM save_meta WHERE user_id = ?').run(user)
     this.db.raw.prepare('DELETE FROM save_meta_parked WHERE user_id = ?').run(user)
     this.stores.delete(user)
+    for (const p of this.db.raw.prepare('SELECT id FROM save_profiles WHERE user_id = ?').all(user) as Array<{ id: string }>) this.profiles.delete(p.id)
   }
 }

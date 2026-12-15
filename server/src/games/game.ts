@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { viewer } from '../accounts/context.js'
 import { isModBuildOf } from './builds.js'
 import { playPath } from '../play/routes.js'
-import { cachedSaveMeta, cachedSceneHash } from '../saves/cache.js'
+import { cachedCompatibility, cachedSaveMeta, cachedSceneHash } from '../saves/cache.js'
 import { usesSaveProfile } from '../saves/profiles.js'
 import { slotInfo } from '../shared/saveslot.js'
 import { ARTEMIS_STORAGE_FILE } from '../shared/html.js'
@@ -56,7 +56,7 @@ export async function toGame(game: GameRow, deps: GameParts): Promise<Game> {
       saves = { count: files.length, latest: files.reduce((m, f) => Math.max(m, f.mtimeMs), 0) }
       for (const f of files) {
         const meta = await cachedSaveMeta(store, dir, f)
-        if (!meta) continue
+        if (!meta || active && await cachedCompatibility(store, dir, f, active.profile.domain) === 'incompatible') continue
         const ctime = meta.ctime ? meta.ctime * 1000 : f.mtimeMs
         if (!latestSave || ctime > latestSave.ctime) {
           latestSave = {

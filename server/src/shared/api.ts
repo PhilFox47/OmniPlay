@@ -110,6 +110,8 @@ export interface SaveSlot {
   /** At the Blurred level, the picture as a thumbhash instead. */
   screenshotHash?: string | null
   valid: boolean
+  /** Structural check only. Unknown does not guarantee that the game can load this save. */
+  compatibility?: 'incompatible' | 'unknown'
   /** This person's own name for the save, over the game's. */
   title: string | null
   note: string | null

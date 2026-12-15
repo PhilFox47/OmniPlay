@@ -73,7 +73,7 @@ export default function SaveProfiles({ game }: { game: Game }) {
               <span className="xs muted">{bytes(f.size)} · {f.format?.compatibility === 'incompatible' ? 'Incompatible' : eligible ? 'Unknown origin' : 'Archive only'}</span>
             </label>
           })}
-          {canMigrate ? <Pill variant="p" disabled={busy} onClick={() => setConfirm(true)}>{data.isolated ? 'Copy selected legacy files' : 'Activate save profiles'}</Pill> : <p className="small muted">This profile already contains files. Export or import saves from the save browser rather than replacing it.</p>}
+          {canMigrate ? <Pill variant="p" disabled={busy} onClick={() => setConfirm(true)}>{data.isolated ? 'Copy selected legacy files' : 'Activate save profiles'}</Pill> : <p className="small muted">This profile already contains files. Import individual saves from the save browser rather than replacing it.</p>}
         </>}
       </div>
       <Confirm open={confirm} onClose={() => setConfirm(false)} title="Activate save profiles?" confirmLabel="Continue" onConfirm={migrate}>

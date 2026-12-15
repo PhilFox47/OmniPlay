@@ -133,12 +133,13 @@ export class SaveStore {
    * says what happened to the slot: a file `added`, one `replaced`, the server's copy `kept`, or
    * the same file `same` as was there.
    */
-  async write(saveDir: string, name: string, data: Buffer, opts: { mtimeMs?: number; reason?: SaveReason; base?: number; everyKind?: boolean; unanswered?: string } = {}): Promise<SaveFile & { outcome: WriteOutcome; conflict?: 'kept' | 'replaced' }> {
+  async write(saveDir: string, name: string, data: Buffer, opts: { mtimeMs?: number; reason?: SaveReason; base?: number; everyKind?: boolean; unanswered?: string; guard?: () => void } = {}): Promise<SaveFile & { outcome: WriteOutcome; conflict?: 'kept' | 'replaced' }> {
     const rel = cleanRelPath(name)
     if (isJunk(rel)) throw new HttpError(400, 'Refusing temporary file')
     if (data.length > SAVE_FILE_BYTES) throw new HttpError(413, 'Save file too large')
     const full = safeJoin(this.dir(saveDir), rel)
     return this.locked(saveDir, async () => {
+      opts.guard?.()
       await this.validateWrite(saveDir, rel, data)
       let old: Buffer | null = null
       let oldMtime = 0
@@ -180,10 +181,11 @@ export class SaveStore {
    * Deletes a file, keeping it in History. With `base` (the version the deleting device last saw),
    * a save another device has changed since is left alone: the answer is `changed`.
    */
-  async remove(saveDir: string, name: string, reason: SaveReason = 'delete', base?: number): Promise<boolean | 'changed'> {
+  async remove(saveDir: string, name: string, reason: SaveReason = 'delete', base?: number, guard?: () => void): Promise<boolean | 'changed'> {
     const rel = cleanRelPath(name)
     const full = safeJoin(this.dir(saveDir), rel)
     return this.locked(saveDir, async () => {
+      guard?.()
       let old: Buffer
       try {
         old = await readFile(full)
@@ -304,10 +306,10 @@ export class SaveStore {
   }
 
   /** Copies a save into another save folder, picking a free slot name if needed. */
-  async copySave(fromDir: string, name: string, toDir: string): Promise<string> {
+  async copySave(fromDir: string, name: string, toDir: string, targetStore: SaveStore = this): Promise<string> {
     const rel = cleanRelPath(name)
     const data = await this.read(fromDir, rel)
-    const existing = new Set((await this.list(toDir)).map((f) => f.name))
+    const existing = new Set((await targetStore.list(toDir)).map((f) => f.name))
     let target = rel
     if (existing.has(target)) {
       const m = rel.match(/^(.*?)-(\d+)-(LT\d+\.save)$/)
@@ -317,7 +319,7 @@ export class SaveStore {
       while (existing.has(`${page}-${n}-${suffix}`)) n++
       target = `${page}-${n}-${suffix}`
     }
-    await this.write(toDir, target, data, { reason: 'copy' })
+    await targetStore.write(toDir, target, data, { reason: 'copy' })
     return target
   }
 
@@ -381,16 +383,16 @@ export class SaveStore {
    * a `persistent` file, a `security_keys.txt`, or a zip bundle in any common
    * layout (Ren'Py web export, desktop save folder, `game/saves`, renplay export).
    */
-  async importFiles(saveDir: string, uploads: Array<{ filename: string; data: Buffer }>): Promise<ImportReport> {
+  async importFiles(saveDir: string, uploads: Array<{ filename: string; data: Buffer }>, opts: { logicalDir?: string; tokensStore?: SaveStore } = {}): Promise<ImportReport> {
     const report: ImportReport = { imported: [], skipped: [], trustedKeys: 0 }
     for (const up of uploads) {
       const base = basename(up.filename.replace(/\\/g, '/'))
       if (base.endsWith('.save') || base === 'persistent') {
         await this.importOne(saveDir, base, up.data, report)
       } else if (base === 'security_keys.txt') {
-        report.trustedKeys += await this.mergeSecurityKeys(up.data.toString('utf-8'))
+        report.trustedKeys += await (opts.tokensStore ?? this).mergeSecurityKeys(up.data.toString('utf-8'))
       } else if (isZip(up.data)) {
-        await this.importBundle(saveDir, up.filename, up.data, report)
+        await this.importBundle(saveDir, up.filename, up.data, report, opts)
       } else {
         report.skipped.push({ name: up.filename, reason: 'Not a Ren\u2019Py save, persistent file, or zip' })
       }
@@ -403,11 +405,16 @@ export class SaveStore {
       report.skipped.push({ name, reason: 'Not a valid Ren\u2019Py save file' })
       return
     }
-    await this.write(saveDir, name, data, { reason: 'import' })
-    report.imported.push(name)
+    try {
+      await this.write(saveDir, name, data, { reason: 'import' })
+      report.imported.push(name)
+    } catch (error) {
+      if (!(error instanceof HttpError) || error.status !== 422) throw error
+      report.skipped.push({ name, reason: error.message })
+    }
   }
 
-  private async importBundle(saveDir: string, filename: string, data: Buffer, report: ImportReport): Promise<void> {
+  private async importBundle(saveDir: string, filename: string, data: Buffer, report: ImportReport, opts: { logicalDir?: string; tokensStore?: SaveStore }): Promise<void> {
     const entries = await readZipEntries(data, () => true, SAVES_ZIP)
     const names = [...entries.keys()]
     // A zipped-up *single* save (its members at the root) is itself a save file.
@@ -421,7 +428,7 @@ export class SaveStore {
       const clean = n.replace(/\\/g, '/')
       const b = basename(clean)
       if (b === 'security_keys.txt') {
-        report.trustedKeys += await this.mergeSecurityKeys(buf.toString('utf-8'))
+        report.trustedKeys += await (opts.tokensStore ?? this).mergeSecurityKeys(buf.toString('utf-8'))
         continue
       }
       if (!(b.endsWith('.save') || b === 'persistent')) continue
@@ -434,7 +441,7 @@ export class SaveStore {
       return
     }
     // Prefer the folder named after this game's save directory; then root/"saves"; then a single folder.
-    let chosen: Array<[string, Buffer]> | undefined = groups.get(saveDir)
+    let chosen: Array<[string, Buffer]> | undefined = groups.get(opts.logicalDir ?? saveDir)
     if (!chosen) {
       const generic = ['', 'saves'].map((k) => groups.get(k)).find(Boolean)
       if (generic) chosen = generic
@@ -443,7 +450,7 @@ export class SaveStore {
     if (!chosen) {
       report.skipped.push({
         name: filename,
-        reason: `Zip contains saves for other games (${[...groups.keys()].join(', ')}), none for ${saveDir}`,
+        reason: `Zip contains saves for other games (${[...groups.keys()].join(', ')}), none for ${opts.logicalDir ?? saveDir}`,
       })
       return
     }

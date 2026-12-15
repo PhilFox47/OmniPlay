@@ -106,9 +106,9 @@ export default function SaveGallery({ game }: { game: Game }) {
     <div key={s.file} className={`save ${s.pinnedAt ? 'pinned' : ''}`.trim()}>
       <button
         className="save-open"
-        onClick={() => game.playUrl && openSave(s.file)}
-        disabled={!game.playUrl}
-        title={game.playUrl ? 'Load this save' : 'Install the game to load saves'}
+        onClick={() => game.playUrl && s.valid && openSave(s.file)}
+        disabled={!game.playUrl || !s.valid}
+        title={s.compatibility === 'incompatible' ? 'Incompatible with this runtime' : !s.valid ? 'Save cannot be loaded' : game.playUrl ? 'Load this save' : 'Install the game to load saves'}
         aria-label={game.playUrl ? `Load ${s.name || s.label}` : 'Install the game to load saves'}
       >
         <SceneCard game={game} save={s} play={!!game.playUrl} />
@@ -120,6 +120,7 @@ export default function SaveGallery({ game }: { game: Game }) {
             <span className="truncate">{s.title || s.name || <span className="muted">Untitled</span>}</span>
           </div>
           {s.note && <p className="note">{s.note}</p>}
+          {s.compatibility === 'incompatible' && <p className="xs amber">Incompatible with this runtime</p>}
           <div className="m fact" title={dateTime(s.ctime)}>
             {ago(s.ctime)}
             {duration(s.runtime) ? ` · ${duration(s.runtime)} played` : ''}
@@ -134,7 +135,7 @@ export default function SaveGallery({ game }: { game: Game }) {
         >
           {(close) => (
             <>
-              <MenuItem icon={<Play />} disabled={!game.playUrl} onClick={() => { close(); openSave(s.file) }}>Load</MenuItem>
+              <MenuItem icon={<Play />} disabled={!game.playUrl || !s.valid} onClick={() => { close(); openSave(s.file) }}>Load</MenuItem>
               {!staticDemo && (
                 <MenuItem icon={<Pin />} onClick={() => { close(); void saveMeta(s, { pinned: !s.pinnedAt }, s.pinnedAt ? 'Unpinned' : 'Pinned. Every previous version is kept.') }}>
                   {s.pinnedAt ? 'Unpin' : 'Pin'}

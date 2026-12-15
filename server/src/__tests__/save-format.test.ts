@@ -62,5 +62,13 @@ it('inventories conflicting candidates without migrating or changing any save by
     expect(await stores.of(1).read('Shared', '1-1.save')).toEqual(data)
     const { store, dir } = stores.profile(1, 'a')
     expect(await store.list(dir)).toEqual([])
+    const rejected = await store.importFiles(dir, [{ filename: 'modern.save', data }])
+    expect(rejected.skipped[0]?.reason).toMatch(/incompatible/)
+    expect(await store.list(dir)).toEqual([])
+    const accepted = await store.importFiles(dir, [{ filename: 'legacy.save', data: await zip({ log: pickle(2) }) }])
+    expect(accepted.imported).toEqual(['legacy.save'])
+    const target = stores.profile(1, 'b')
+    expect(await store.copySave(dir, 'legacy.save', target.dir, target.store)).toBe('legacy.save')
+    expect(await target.store.read(target.dir, 'legacy.save')).toEqual(await store.read(dir, 'legacy.save'))
   } finally { db.close(); rmSync(root, { recursive: true, force: true }) }
 })

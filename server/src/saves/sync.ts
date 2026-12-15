@@ -2,7 +2,7 @@ import { createHash, randomInt } from 'node:crypto'
 import yazl from 'yazl'
 import { HttpError } from '../util/paths.js'
 import { secretboxDecrypt, secretboxEncrypt } from './hydrogen.js'
-import { readSaveMeta, SAVE_ZIP_FILES } from './savefile.js'
+import { inspectSaveFormat, readSaveMeta, SAVE_ZIP_FILES } from './savefile.js'
 import { readZipEntries, type ZipLimits } from '../util/zip.js'
 import type { SaveStore } from './store.js'
 import type { Db } from '../db.js'
@@ -116,20 +116,20 @@ async function call(url: string, init: RequestInit): Promise<Response> {
 }
 
 /** Packs this person's saves of one game, sends them and returns the code. */
-export async function uploadSync(server: string, store: SaveStore, saveDir: string, tz?: string): Promise<{ code: string; saves: number; expiresAt: number }> {
-  const files = (await store.list(saveDir)).filter((f) => syncable(f.name)).sort((a, b) => b.mtimeMs - a.mtimeMs)
+export async function uploadSync(server: string, store: SaveStore, saveDir: string, tz?: string, storageDir = saveDir): Promise<{ code: string; saves: number; expiresAt: number }> {
+  const files = (await store.list(storageDir)).filter((f) => syncable(f.name)).sort((a, b) => b.mtimeMs - a.mtimeMs)
   const entries: Array<{ name: string; data: Buffer; mtime: number }> = [{ name: 'save_directory', data: Buffer.from(saveDir, 'utf8'), mtime: Date.now() }]
   let total = 0
-  const persistent = await store.stat(saveDir, 'persistent')
+  const persistent = await store.stat(storageDir, 'persistent')
   if (persistent && persistent.size < SIZE_LIMIT) {
     total += persistent.size
-    entries.push({ name: 'persistent', data: await store.read(saveDir, 'persistent'), mtime: persistent.mtimeMs })
+    entries.push({ name: 'persistent', data: await store.read(storageDir, 'persistent'), mtime: persistent.mtimeMs })
   }
   let saves = 0
   for (const f of files) {
     total += f.size
     if (total > SIZE_LIMIT) break
-    entries.push({ name: f.name, data: await store.read(saveDir, f.name), mtime: f.mtimeMs })
+    entries.push({ name: f.name, data: await store.read(storageDir, f.name), mtime: f.mtimeMs })
     saves++
   }
   if (!saves && !persistent) throw new HttpError(409, 'There are no saves to send yet.')
@@ -149,7 +149,7 @@ export async function uploadSync(server: string, store: SaveStore, saveDir: stri
  * (the newer copy stays, the other goes to History), the persistent data into the sync folder,
  * where Ren'Py merges it with this one at the next start, as desktop Ren'Py does.
  */
-export async function downloadSync(server: string, store: SaveStore, saveDir: string, input: unknown): Promise<{ added: number; replaced: number; kept: number; same: number }> {
+export async function downloadSync(server: string, store: SaveStore, saveDir: string, input: unknown, storageDir = saveDir, domain?: 'python2' | 'python3'): Promise<{ added: number; replaced: number; kept: number; same: number }> {
   const code = normalizeSyncCode(input)
   if (!code) throw new HttpError(400, 'A Sync code has ten letters and numbers, like ABCDE-12345.')
   const { key, hash } = keyAndHash(code, saveDir)
@@ -166,19 +166,23 @@ export async function downloadSync(server: string, store: SaveStore, saveDir: st
   const times = new Map<string, number>()
   const entries = await readZipEntries(plain, (n) => n === 'save_directory' || n === 'persistent' || syncable(n), SYNC_ZIP, times)
   if (entries.get('save_directory')?.toString('utf8') !== saveDir) throw new HttpError(409, 'The sync belongs to a different game.')
+  if (domain) for (const [name, data] of entries) {
+    if (name === 'save_directory') continue
+    if ((await inspectSaveFormat(data, name === 'persistent' ? 'persistent' : 'slot', domain)).compatibility === 'incompatible') throw new HttpError(422, 'The sync contains saves incompatible with this runtime')
+  }
   const report = { added: 0, replaced: 0, kept: 0, same: 0 }
   for (const [name, data] of entries) {
     if (name === 'save_directory') continue
     const mtime = times.get(name)
     if (name === 'persistent') {
-      await store.write(saveDir, 'sync/persistent', data, { mtimeMs: mtime, reason: 'sync' })
+      await store.write(storageDir, 'sync/persistent', data, { mtimeMs: mtime, reason: 'sync' })
       continue
     }
     // The zip's times are the other device's local time, so the save's own time decides which copy
     // is newer. A broken or empty file never takes a save's place.
     const meta = await readSaveMeta(data)
     if (!meta) continue
-    const written = await store.write(saveDir, name, data, { mtimeMs: meta.ctime ? meta.ctime * 1000 : mtime, reason: 'sync', base: 0 })
+    const written = await store.write(storageDir, name, data, { mtimeMs: meta.ctime ? meta.ctime * 1000 : mtime, reason: 'sync', base: 0 })
     report[written.outcome]++
   }
   return report

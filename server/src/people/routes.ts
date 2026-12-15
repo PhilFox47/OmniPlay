@@ -85,14 +85,14 @@ export function createPeopleRouter(s: Services): Router {
     if (accounts.isProtected(id)) throw new HttpError(409, 'The no-sign-in account must stay')
     if (removing.has(id)) throw new HttpError(409, 'This account is being archived')
     accounts.guardLastAdmin(u, {}, true)
-    const store = saveStores.of(id), source = saveStores.folder(id)
+    const source = saveStores.folder(id)
     const destination = join(cfg.dataDir, 'users-removed', `${id}-${Date.now()}`)
     removing.add(id)
     // Reserve the removal synchronously: two concurrent removals cannot both pass the last-admin check.
     db.raw.prepare('UPDATE users SET disabled = 1 WHERE id = ?').run(id)
     accounts.invalidate()
     try {
-      await store.pauseWrites()
+      await saveStores.pauseWrites(id)
       await mkdir(join(cfg.dataDir, 'users-removed'), { recursive: true })
       await rename(source, destination)
       db.raw.exec('BEGIN IMMEDIATE')
@@ -112,7 +112,7 @@ export function createPeopleRouter(s: Services): Router {
       accounts.invalidate()
     } catch (error) {
       db.raw.prepare('UPDATE users SET disabled = ? WHERE id = ?').run(u.disabled, id)
-      store.resumeWrites()
+      saveStores.resumeWrites(id)
       throw error
     } finally { removing.delete(id) }
   }

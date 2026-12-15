@@ -15,7 +15,7 @@ it('binds preview runtime routes to a profile and never accepts stale client wri
   const root = mkdtempSync(join(tmpdir(), 'omniplay-preview-'))
   const db = Db.open(root)
   try {
-    const cfg = { ...loadConfig(), dataDir: root, saveIsolationPreview: true }
+    const cfg = { ...loadConfig(), dataDir: root, backupDir: null, saveIsolationPreview: true }
     const saveStores = new SaveStores(cfg, db)
     db.insertGame({ id: 'a', title: 'A', save_dir: 'Shared', engine: '7.8.7' })
     db.insertGame({ id: 'b', title: 'B', save_dir: 'Shared', engine: '7.8.7' })
