@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Recognize the legacy minor-version renderer probe without changing the engine version reported elsewhere. Capture Python 2 web shell exits, include available log and traceback files, and filter verbose interpreter import and shutdown messages.
+
 - Show a copyable error in the player when the legacy engine aborts or exits before startup completes.
 
 - Prefer the detected Python generation on new Ren’Py installs, preserve character resources beside the game directory, and include the historical Python 2 sets module in new legacy builds. Existing games keep their runtime until explicitly reinstalled.

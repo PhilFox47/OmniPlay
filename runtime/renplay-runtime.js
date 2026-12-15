@@ -1468,7 +1468,7 @@
         break
       case 'renplay:download-log':
         try {
-          var blob = new Blob([FS.readFile('/log.txt')], { type: 'text/plain' })
+          var blob = new Blob([cfg.legacy ? legacyLogFiles().text : FS.readFile('/log.txt')], { type: 'text/plain' })
           var a = document.createElement('a')
           a.href = URL.createObjectURL(blob)
           a.download = cfg.id + '-log.txt'
@@ -1583,7 +1583,7 @@
       return origPrint ? origPrint.apply(this, arguments) : console.log(s)
     }
 
-    var errors = cfg.legacy ? legacyErrors(Module) : null
+    var errors = cfg.legacy ? legacyErrors(Module, function () { window.atExit() }) : null
     var origPresplashEnd = window.presplashEnd
     window.presplashEnd = function () {
       if (errors) errors.ready()
@@ -1600,10 +1600,12 @@
       loadingProgress(loading.zipDone ? 'start' : 'prepare', done, total)
     }
 
-    var origAtExit = window.atExit
+    var origAtExit = window.atExit, leaving = false
     window.atExit = function () {
+      if (leaving) return; leaving = true
+      var exitFailed = errors && errors.exited()
       flush(4000).then(function () {
-        if (inFrame && !(errors && errors.exited())) post('exited')
+        if (inFrame && !exitFailed) post('exited')
         else if (!inFrame && origAtExit) origAtExit()
       })
     }

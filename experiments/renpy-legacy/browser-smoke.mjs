@@ -25,6 +25,7 @@ async function fixture(major) {
   add('game/script.rpy','init python:\n    import sys\n    assert sys.version_info[0] == 2\n    from sets import Set, ImmutableSet\n    assert Set([1, 2]) == Set([2, 1])\n    assert ImmutableSet([1, 2]) == ImmutableSet([2, 1])\n    legacy_value = sum(xrange(4))\n    print "OMNIPLAY_LEGACY_OK"\nlabel main_menu:\n    return\nlabel start:\n    "Python 2 fixture."\n    $ renpy.pause(hard=True)\n    return\n')
   add('renpy/vc_version.py',major===6?'vc_version = 4\n':"version = '7.4.11.2'\n")
   if(major===6) {
+    add('game/ui_code.rpy', 'init -1 python:\n    def is_glrenpy():\n        return int(renpy.version().split(".")[1]) > 10\n    assert is_glrenpy()\n    assert renpy.version().startswith("Ren\'Py 7.")\n    assert renpy.version(tuple=True)[0] == 7\n')
     add('renpy/__init__.py','version_tuple = (6, 99, 12, vc_version)\n')
     add('lib/windows-i686/python27.dll','synthetic version marker; not executable')
   }

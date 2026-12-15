@@ -40,6 +40,34 @@ describe('the runtime both kinds of game share', () => {
     expect(p.sent).toEqual([{ type: 'error', message: expect.stringContaining('ImportError: sets') }])
   })
 
+  it('captures the legacy Bye status before teardown, filters import noise and forwards real errors once', () => {
+    const source = readFileSync(new URL('../../../runtime/renplay-legacy-errors.js', import.meta.url), 'utf-8')
+    const p = page()
+    const forwarded: string[] = []
+    const statuses: string[] = []
+    const files: Record<string, string> = { '/traceback.txt': 'Startup traceback', '/log.txt': 'Loading script' }
+    Object.assign(p.window, {
+      inFrame: true, post: (type: string, data: object) => p.sent.push({ type, ...data }), console: { error() {}, log() {} },
+      FS: { stat: (path: string) => { if (!(path in files)) throw Error('missing'); return { size: files[path]!.length } }, readFile: (path: string) => files[path], readdir: () => ['.', '..', 'sample.chr'] },
+      forwarded, statuses, onQuit: () => { p.sent.push({ type: 'quit' }); delete files['/traceback.txt'] },
+    })
+    runInNewContext(source + "\nvar m = { printErr: function(s) { forwarded.push(s) }, setStatus: function(s) { statuses.push(s) } }; legacyErrors(m, onQuit); m.printErr('import os # builtin'); m.printErr('# cleanup[1] os'); m.printErr('ImportError: sets'); m.setStatus('Bye!'); m.onExit(0);", p.window)
+    expect(forwarded).toEqual(['ImportError: sets'])
+    expect(statuses).toEqual(['Bye!'])
+    expect(p.sent).toEqual([{ type: 'error', message: expect.stringContaining('Startup traceback') }, { type: 'quit' }])
+    expect(p.sent[0]?.message).toContain('/characters: sample.chr')
+    expect(p.sent[0]?.message).toContain('ImportError: sets')
+    expect(p.sent[0]?.message).not.toContain('cleanup')
+  })
+
+  it('does not turn a normal legacy exit after startup into an error', () => {
+    const source = readFileSync(new URL('../../../runtime/renplay-legacy-errors.js', import.meta.url), 'utf-8')
+    const p = page()
+    Object.assign(p.window, { inFrame: true, post: (type: string, data: object) => p.sent.push({ type, ...data }), console: { error() {}, log() {} } })
+    runInNewContext(source + "\nvar m = { setStatus: function() {} }; var e = legacyErrors(m, function() { post('quit', {}) }); e.ready(); m.setStatus('Bye!'); m.onExit(0);", p.window)
+    expect(p.sent).toEqual([{ type: 'quit' }])
+  })
+
   it('is served with Ren\'Py\'s runtime in one function: nothing global, Renplay\'s keys caught first, muted from the stored choice', async () => {
     const root = mkdtempSync(join(tmpdir(), 'renplay-runtime-'))
     process.env['DATA_DIR'] = join(root, 'data')

@@ -16,7 +16,7 @@ const SHARED = join(SERVER, 'shared')
 const MAX_LINES = 600
 const LARGER = {
   'selector/src/index.css': 2256,
-  'runtime/renplay-runtime.js': 1640, // Legacy Emscripten save dependency and loader hooks.
+  'runtime/renplay-runtime.js': 1642, // Legacy Emscripten save dependency, loader and idempotent exit hooks.
   'server/src/art/store.ts': 839,
 }
 
@@ -42,7 +42,8 @@ const LARGER = {
 // Native Python 2 engine selection and legacy browser loader regression coverage.
 // Preserve character resources and protect detected Python generation from defaults.
 // Preserve diagnostics when the legacy runtime exits before its first frame.
-const TEST_LINES = 16050
+// Exercise the actual legacy shell exit signal, bounded diagnostics and non-error shutdown.
+const TEST_LINES = 16081
 const TEST_ROOM = 100
 
 const problems = []

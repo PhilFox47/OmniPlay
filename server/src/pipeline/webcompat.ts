@@ -37,7 +37,33 @@ python early:
 
         # The legacy engine already runs Python 2.7; do not install Python 3
         # syntax, importlib, or builtins compatibility hooks there.
-        if not renpy.emscripten or sys.version_info[0] < 3:
+        if not renpy.emscripten:
+            return
+
+        if sys.version_info[0] < 3:
+            # Some Ren'Py 6 games check only the minor version to choose
+            # their GL transition. On 7.8 this selects the obsolete renderer.
+            # Answer only the known legacy capability probe, never change the
+            # engine's real version, tuple, or Render class.
+            original_version = renpy.version
+            if callable(original_version):
+                reported = [False]
+
+                def legacy_version(tuple=False):
+                    actual = original_version(tuple)
+                    if not tuple:
+                        code = sys._getframe(1).f_code
+                        filename = code.co_filename.replace(chr(92), "/").rsplit("/", 1)[-1]
+                        if (code.co_name == "is_glrenpy" and filename in ("ui_code.rpy", "ui_code.rpyc")
+                                and 10 in code.co_consts and 1 in code.co_consts and "." in code.co_consts
+                                and "split" in code.co_names and "version" in code.co_names):
+                            if not reported[0]:
+                                print("[OmniPlay] Using the GL path for a legacy minor-version renderer probe.")
+                                reported[0] = True
+                            return "Ren'Py 6.99.12"
+                    return actual
+
+                renpy.version = legacy_version
             return
 
         try:
