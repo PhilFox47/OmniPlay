@@ -106,6 +106,20 @@ ${LEGACY_LOCAL_FILE_COMPAT}
                 accelerator.transform_render = transform_render
                 print("[OmniPlay] Legacy transform rendering API available.")
 
+            # Legacy Text subclasses (including FancyText) explicitly finish
+            # their own typewriter animations. Restore the removed entry
+            # point, but let the current Text.event dispatch the callback.
+            # Running game callbacks directly inside render is unsafe.
+            import renpy.text.text as text_module
+            if not hasattr(text_module.Text, "call_slow_done"):
+                def call_slow_done(self, st):
+                    self.slow = False
+                    if self.slow_done is not None:
+                        renpy.game.interface.timeout(0)
+
+                text_module.Text.call_slow_done = call_slow_done
+                print("[OmniPlay] Legacy slow text completion API available.")
+
             # Expose the old Formatter contract without replacing the default
             # interpolator. Only games that install a subclass opt into it.
             if not hasattr(substitutions, "Formatter") and hasattr(substitutions, "parse") and hasattr(substitutions, "convert"):

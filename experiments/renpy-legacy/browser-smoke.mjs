@@ -220,7 +220,8 @@ async function verifyConversions() {
   const looseTitle='OmniPlay Legacy Loose Conversion'
   const loosePath=await uploadConversionZip('conversion-loose.zip',{
     'Loose/game/options.rpy':options(looseTitle),
-    'Loose/game/script.rpy':script.replace('    "Conversion fixture."','    show compat_blur\n    show compat_loop\n    "Conversion fixture [legacy_probe]."'),
+    'Loose/game/script.rpy':script.replace('    "Conversion fixture."','    show compat_blur\n    show compat_loop\n    show screen legacy_completion_probe\n    "Conversion fixture [legacy_probe]."'),
+    'Loose/game/01_text_completion.rpy':"init python:\n    def text_completion_probe():\n        renpy.store.text_completion_count += 1\n    class LegacyCompletionText(renpy.text.text.Text):\n        def render(self, width, height, st, at):\n            if self.slow:\n                if st >= 0.1:\n                    self.call_slow_done(st)\n                    self.call_slow_done(st)\n                else:\n                    renpy.redraw(self, 0.05)\n            return super(LegacyCompletionText, self).render(width, height, st, at)\ndefault text_completion_count = 0\nscreen legacy_completion_probe():\n    add LegacyCompletionText(\"Animated text probe\", slow=True, slow_done=text_completion_probe, slow_cps=1)\n",
     'Loose/game/splash.rpy':archiveCheck+"init -98 python:\n    import encoded_utf8_probe\n    import encoded_latin1_probe\n    import discord_rpc\n    import sys\n    assert encoded_utf8_probe.value == u\"Gr\\u00fc\\u00dfe\"\n    assert encoded_latin1_probe.value == u\"caf\\u00e9\"\n    assert discord_rpc.initialize(\"fixture\") is None\n    assert discord_rpc.update_presence(state=\"fixture\") is None\n    assert discord_rpc.run_callbacks() is None\n    assert discord_rpc.shutdown() is None\n    assert \"discord_rpc.connection.ipc\" not in sys.modules\n    assert \"fcntl\" not in sys.modules\n",
     'Loose/game/python-packages/encoded_utf8_probe.py':"# coding: utf-8\nvalue = u\"Grüße\"\n",
     'Loose/game/python-packages/encoded_latin1_probe.py':Buffer.from("#!/usr/bin/env python\n# -*- coding: latin-1 -*-\nvalue = u\"café\"\n",'latin1'),
@@ -234,6 +235,10 @@ async function verifyConversions() {
   assert.equal(loose.engine,'7.8.7')
   assert.equal(loose.source.conversion.strategy,'assets')
   const loosePage=await open(loose,true)
+  for(let i=0;i<60 && !(await execute(loosePage,'result = text_completion_count'));i++) await sleep(500)
+  assert.equal(await execute(loosePage,'result = text_completion_count'),1,'Legacy custom text must finish and dispatch its callback once')
+  await sleep(500)
+  assert.equal(await execute(loosePage,'result = text_completion_count'),1,'Rendering again must not repeat the completion callback')
   assert.equal(await execute(loosePage,'result = not instance.initialized'),true)
   assert.equal(await execute(loosePage,'result = store.mas_utils.nested.child.bits == 1'),true)
   assert.equal(await execute(loosePage,'result = any("omniplay_sample_" in body for priority, body in renpy.gl2.gl2shadercache.shader_part["shader.gaussian"].fragment_parts)'),true)
