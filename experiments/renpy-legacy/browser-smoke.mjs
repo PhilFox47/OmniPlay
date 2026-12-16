@@ -294,7 +294,16 @@ async function verifyConversions() {
   const modern=await waitConversion(await api('/api/imports','POST',{source:{kind:'archive',path:modernPath},conversion}),modernTitle)
   assert.equal(modern.engine,'8.5.3')
   assert.equal(modern.source.conversion.strategy,'assets')
-  const current=await open(modern,true)
+  // Test startup and the menu in the same live session. Closing the first
+  // context during a persistent checkpoint can correctly block a fresh boot.
+  const noSave=await browser.newPage({viewport:{width:1280,height:800}})
+  await noSave.addInitScript(()=>{ window.__saveProbe=[]; window.addEventListener('message',e=>{ if(e.data?.type==='renplay:info'||e.data?.type==='renplay:ready'||e.data?.type==='renplay:error') window.__saveProbe.push({type:e.data.type,saveEnabled:e.data.saveEnabled,message:e.data.message}) }) })
+  noSave.on('response',async r=>{ if(r.status()>=400 && r.url().includes('/api/saves/'+modern.id+'/boot')) console.error('Modern boot rejected:',r.status(),await r.text().catch(()=>'')) })
+  await noSave.goto(base+'/play/'+modern.id)
+  await noSave.getByRole('button',{name:'Menu',exact:true}).waitFor({timeout:120000}).catch(async error=>{console.error('Modern player startup:',await noSave.evaluate(()=>window.__saveProbe),(await noSave.locator('body').innerText()).slice(0,2000));throw error})
+  const current=noSave.frames().find(f=>f.url().includes('/g/'+modern.id+'/'))
+  assert.ok(current,'The modern game iframe must be present')
+  assert.equal(await execute(current,'import sys\nresult = sys.version_info[0]'),3)
   let modernStarted=false
   for(let i=0;i<60;i++) {
     modernStarted=await execute(current,'result = getattr(renpy.store, "modern_story_ready", False)')
@@ -308,11 +317,6 @@ async function verifyConversions() {
   assert.equal(modernStarted,true,'Modern process detection fixture must reach its story with saves disabled')
   assert.equal(await execute(current,'result = renpy.file("images/proof.txt").read().decode("ascii")'),'original image')
   assert.equal(await execute(current,'result = renpy.can_load("conversion-proof")'),false)
-  await current.context().close()
-  const noSave=await browser.newPage({viewport:{width:1280,height:800}})
-  await noSave.addInitScript(()=>{ window.__saveProbe=[]; window.addEventListener('message',e=>{ if(e.data?.type==='renplay:info'||e.data?.type==='renplay:ready') window.__saveProbe.push({type:e.data.type,saveEnabled:e.data.saveEnabled}) }) })
-  await noSave.goto(base+'/play/'+modern.id)
-  await noSave.getByRole('button',{name:'Menu',exact:true}).waitFor({timeout:120000})
   await noSave.getByRole('button',{name:'Menu',exact:true}).click()
   try {
     await noSave.getByText('This game disables save slots.',{exact:true}).waitFor({timeout:20000})
@@ -325,6 +329,7 @@ async function verifyConversions() {
   }
   assert.equal(await noSave.getByRole('button',{name:'Save now',exact:true}).count(),0)
   await noSave.getByRole('button',{name:'Sync and exit',exact:true}).waitFor()
+  assert.equal(await current.evaluate(()=>window.__renplayRuntime.flush(10000)),true,'Persistent checkpoint must be committed before closing the test session')
   await noSave.context().close()
   const rebuilt=await waitConversion(await api('/api/games/'+classic.id+'/reinstall','POST',{}),classicTitle)
   assert.equal(rebuilt.id,classic.id)
