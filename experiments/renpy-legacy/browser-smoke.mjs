@@ -5,7 +5,9 @@ import { deflateSync } from 'node:zlib'
 import { createRequire } from 'node:module'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { chromium } from '../../server/node_modules/playwright/index.mjs'
-const { ZipFile } = createRequire(new URL('../../server/package.json', import.meta.url))('yazl')
+const require = createRequire(new URL('../../server/package.json', import.meta.url))
+const { ZipFile } = require('yazl')
+const sharp = require('sharp')
 const image = process.argv[2] || 'omniplay:verify'
 const runtimeSwitch = process.argv.includes('--runtime-switch')
 const name = 'omni-legacy-' + process.pid
@@ -25,6 +27,8 @@ async function fixture(major, switchable = false) {
   const add=(path,body)=>zip.addBuffer(Buffer.from(body),'Fixture/'+path)
   add('characters/sample.chr','original character resource')
   if(switchable) {
+    add('game/images/streaming-proof.png', await sharp({ create: { width: 128, height: 128, channels: 3, background: '#597fa3' } }).png().toBuffer())
+    add('game/images/prediction-proof.png', await sharp({ create: { width: 128, height: 128, channels: 3, background: '#b67c4e' } }).png().toBuffer())
     add('CAN YOU HEAR ME.txt','original root')
     add('game/firstrun','first run')
     add('game/project_early.rpy','python early:\n    import os\n    project_early = [os.path.exists(os.path.join(renpy.config.basedir, p)) for p in ("characters/sample.chr", "game/firstrun", "CAN YOU HEAR ME.txt", "have a nice weekend!")]\n')
@@ -79,6 +83,17 @@ async function open(game, switchable = false) {
   if(switchable) {
     try {
       assert.equal(await execute(page,'import sys\nresult = sys.version_info[0]'),game.engine.startsWith('7.')?2:3)
+      await page.waitForFunction(()=>window.__renplayRuntime.assets().installed,{},{timeout:20000})
+      assert.equal(await execute(page,'result = renpy.loader.remote_files.get("images/streaming-proof.png", {}).get("type")'), 'image')
+      assert.equal(await page.evaluate(()=>window.__renplayAssetStreaming.warm('images/streaming-proof.png')),1)
+      await page.waitForFunction(()=>window.__renplayRuntime.assets().cacheEntries > 0,{},{timeout:20000})
+      const before = await page.evaluate(()=>window.__renplayRuntime.assets())
+      assert.equal(await execute(page,'f = renpy.loader.load("images/streaming-proof.png", directory="images")\nresult = len(f.read(4)) == 4\nf.close()'), true)
+      const after = await page.evaluate(()=>window.__renplayRuntime.assets())
+      assert.ok(after.prefetchedHits > before.prefetchedHits, 'The native image loader should restore prefetched bytes without a placeholder')
+      assert.equal(after.downloads, before.downloads, 'A warmed image should not require another download')
+      await execute(page,'renpy.display.im.cache.preload_image(renpy.display.im.Image("images/prediction-proof.png"))\nresult = True')
+      await page.waitForFunction(count=>window.__renplayRuntime.assets().predictions > count,after.predictions,{timeout:20000})
     } catch (error) {
       console.error('Runtime switch startup diagnostics for '+game.engine,diagnostics.join('\n'))
       throw error

@@ -18,6 +18,7 @@
   function onSignedOut() {
     if (signedOut) return
     signedOut = true
+    if (imageStreaming) imageStreaming.close()
     post('signed-out', { userId: cfg.userId })
   }
   var HOME = '/home/web_user/.renpy'
@@ -26,6 +27,27 @@
     var a = Array.prototype.slice.call(arguments)
     a.unshift('[renplay]')
     console.log.apply(console, a)
+  }
+
+  // The cache belongs to this game frame only, and the original HTTP no-store
+  // policy remains intact. Images are selected by Ren'Py, not by URL suffix.
+  var imageStreaming = window.__renplayAssetStreaming = renpyAssetStreaming({
+    base: location.href,
+    navigator: window.navigator,
+    fetch: function (input, init) { return origFetch(input, init) },
+    fs: function () { return FS },
+    delay: window.setTimeout.bind(window),
+    cancel: window.clearTimeout.bind(window),
+  })
+  var imageStreamingInstalled = false
+  function installImageStreaming(tries) {
+    if (imageStreamingInstalled || signedOut || typeof AbortController !== 'function') return
+    exec(renpyAssetPrediction, 10000).then(function (ok) {
+      imageStreamingInstalled = !!ok
+      if (ok) log('smart image streaming ready', imageStreaming.snapshot())
+    }).catch(function () {
+      if (tries > 1) setTimeout(function () { installImageStreaming(tries - 1) }, 1000)
+    })
   }
 
   // ---------------------------------------------------------------- frame pacing
@@ -1645,6 +1667,7 @@
       if (origPresplashEnd) origPresplashEnd()
       post('ready', { projectFiles: !!project })
       padsReady()
+      setTimeout(function () { installImageStreaming(3) }, 0)
       setTimeout(verifySaveDir, 500)
       if (!cfg.legacy) setTimeout(uploadCaches, 10000)
     }
@@ -1690,6 +1713,7 @@
   window.__renplayRuntime = {
     state: state,
     pacing: pacing,
+    assets: function () { return Object.assign({ installed: imageStreamingInstalled }, imageStreaming.snapshot()) },
     flush: flush,
     scan: scan,
     ...(project ? { project: { applied: project.applied, pending: project.pending } } : {}),

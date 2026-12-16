@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Make Ren’Py image streaming smarter. Predict upcoming images, prioritize current scenes, reuse downloaded originals within a bounded session cache, and retry temporary failures. Keep progressive placeholders as a non-blocking fallback on both browser runtime generations.
+
 - Start installed Artemis games directly after mounting their resources. Keep retry controls for failures and move the runtime source and license download into the player menu.
 
 - Fix missing singleton imports in modern DDLC conversions by inheriting the original helper and adapting its desktop file lock for both browser runtime generations.

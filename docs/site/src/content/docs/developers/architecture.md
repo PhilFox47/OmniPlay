@@ -146,6 +146,16 @@ shares) injected. The server builds it at start and serves it at `/renplay/runti
   drew about 8 frames a second in tested games.
 - **Loads the engine** compressed and keeps it in Cache Storage, so later starts skip the download.
 - **Downloads `game.zip`** and resumes it with Range requests when the connection drops.
+- **Predicts and caches streamed Ren’Py images** (OmniPlay): after the engine initializes,
+  `runtime/renplay-asset-prediction.py` extends the existing image prediction on supported
+  Ren’Py 7 and 8 loaders. `runtime/renplay-asset-streaming.js` starts bounded speculative downloads,
+  gives current images priority, joins requests for the same file, and retries transient failures.
+  The in-frame LRU stores only compressed original image bytes (64 to 256 MiB depending on device).
+  Cache hits restore missing image files before the native loader needs a placeholder. Ren’Py
+  retains ownership of texture decoding, cache invalidation and file expiry. Audio, saves and
+  HTTP no-store policy are unchanged. Prediction is optional, with no scene wait and no rebuild.
+  `window.__renplayRuntime.assets()` reports local cache, network, prediction and retry counters.
+  These measure resource requests and not the number of pixelated frames seen on screen.
 - **Keeps `~/.renpy` in memory** and syncs every write to the server (`/api/saves`). Other games'
   save folders are fetched on demand, which is how sequels find the previous season's saves.
 - **Restores compiled caches**: Python bytecode before the engine starts, and scripts that Ren'Py
