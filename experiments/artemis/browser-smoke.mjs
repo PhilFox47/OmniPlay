@@ -38,7 +38,7 @@ const server = createServer(async (req, res) => {
     const target = resolve(root, name)
     if (!target.startsWith(root+sep)) { res.writeHead(404).end(); return }
     let bytes = await readFile(target)
-    if (name === 'index.html') bytes = Buffer.from(bytes.toString().replace('<head>', '<head><script>window.__renplay={userId:7}</script>'))
+    if (name === 'index.html') bytes = Buffer.from(bytes.toString().replace('<head>', '<head><script>window.__renplay={userId:7};window.automaticStarts=0;new MutationObserver(records=>{for(const r of records)for(const n of r.addedNodes)if(n.nodeType===1&&n.matches(".live-player"))window.automaticStarts++}).observe(document,{childList:true,subtree:true})</script>'))
     res.setHeader('Content-Type', ({'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.wasm':'application/wasm'})[extname(name)] ?? 'application/octet-stream')
     res.end(bytes)
   } catch (e) { console.error(e); res.writeHead(404).end() }
@@ -56,7 +56,14 @@ try {
   await page.waitForFunction(()=>window.messages.some(m=>m.data?.type==='renplay:ready'||m.data?.type==='renplay:error'),{},{timeout:30000})
   const messages = await page.evaluate(()=>window.messages)
   assert.ok(messages.some(m=>m.origin==='null'&&m.data?.type==='renplay:ready'&&m.data.userId===7),JSON.stringify(messages))
+  // The fixture has no story data. The real player must be mounted without
+  // a click, then expose a retry only after boot fails on the empty archive.
+  await frame.locator('#start').waitFor({state:'visible', timeout:30000})
+  assert.equal(await frame.locator('body').evaluate(()=>window.automaticStarts),1)
   assert.equal(await frame.locator('#start').isEnabled(),true)
+  assert.equal(await frame.locator('#start').innerText(),'Try again')
+  assert.ok(await frame.locator('#status').isVisible())
+  assert.notEqual(await frame.locator('#status').innerText(),'Mounting game resources...')
   const worker = await frame.locator('body').evaluate(()=>new Promise((resolve,reject)=>{
     const w=new Worker(new URL('./dist/omni-worker-probe.js',location.href),{type:'module'})
     const t=setTimeout(()=>{w.terminate();reject(Error('worker timeout'))},10000)

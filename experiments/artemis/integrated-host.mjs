@@ -92,12 +92,11 @@ try {
   files = await ArtemisFiles.mount(manifest.base, parts => sources.get(parts.join('/')))
   paths = new Set(sources.keys())
   for (const {archive} of files.archives) for (const entry of archive.entries) paths.add(entry.name.replaceAll('\\', '/'))
-  // Load before the user clicks, so Web Audio creation remains a user gesture.
+  // Start directly after validated resources are mounted. The shared audio
+  // context host retries a browser-blocked resume on ordinary game clicks or keys.
   const { ArtemisBrowserPlayer } = await import('./dist/engines/artemis/browser/player.js')
-  start.disabled = false
-  status.textContent = files.archives.length + ' archives mounted. Ready for the experimental start.'
-  post('ready')
-  start.onclick = () => {
+  const launch = () => {
+    if (player) return
     start.disabled = true
     try {
       enableOmniPlay3067Trial(true)
@@ -128,6 +127,9 @@ try {
       player.start()
     } catch (e) { close(); controls.hidden = false; start.disabled = false; report(e) }
   }
+  start.onclick = launch
+  post('ready')
+  launch()
 } catch (e) {
   report(e)
   post('error', { message: String(e instanceof Error ? e.message : e) })

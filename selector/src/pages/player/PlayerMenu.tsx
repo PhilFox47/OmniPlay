@@ -294,7 +294,10 @@ export function PlayerMenu({
                 Some saves have not reached the server yet. They go up when it is back.
               </p>
             )}
-            {game.family === 'artemis' && <p className="small muted">Save inside the game before exiting.</p>}
+            {game.family === 'artemis' && <>
+              <p className="small muted">Save inside the game before exiting.</p>
+              {game.playUrl && <a className="small muted link" href={new URL('runtime-source.tar.gz', new URL(game.playUrl, window.location.origin)).href} download referrerPolicy="no-referrer">Runtime source and licenses</a>}
+            </>}
             <Pill variant="p" className="pm-exit" onClick={onExit}>
               {game.family === 'artemis' ? 'Sync saves and exit' : renpy && !saveEnabled ? 'Sync and exit' : 'Save and exit'}
             </Pill>
