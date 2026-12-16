@@ -9,6 +9,7 @@ import type { JobContext } from '../jobs/manager.js'
 import type { PackIndex } from './pack.js'
 import { classify, type Placeholder, type ProgressiveRule } from './progressive.js'
 import { WEB_COMPAT, WEB_COMPAT_PATH, webSingletonSource } from './webcompat.js'
+import { RUNTIME_COMPAT, RUNTIME_COMPAT_PATH } from './runtime-compat.js'
 import { readAll } from './archive.js'
 import { projectPathAllowed, type ProjectFilesPolicy } from '../shared/project-files.js'
 
@@ -111,6 +112,10 @@ export async function assemble(o: AssembleOptions): Promise<AssembleResult> {
   for (const [rel, data] of extra) {
     zip.addBuffer(data, `game/${rel}`, { compress: !STORED.test(rel) })
     zipped++
+  }
+  if (!o.zipPack.index.has(RUNTIME_COMPAT_PATH) && !extra.has(RUNTIME_COMPAT_PATH)) {
+    zip.addBuffer(Buffer.from(RUNTIME_COMPAT, 'utf-8'), `game/${RUNTIME_COMPAT_PATH}`)
+    o.ctx.log('Added early browser runtime compatibility adapters')
   }
   if (!o.zipPack.index.has(WEB_COMPAT_PATH) && !extra.has(WEB_COMPAT_PATH)) zip.addBuffer(Buffer.from(WEB_COMPAT, 'utf-8'), `game/${WEB_COMPAT_PATH}`)
 

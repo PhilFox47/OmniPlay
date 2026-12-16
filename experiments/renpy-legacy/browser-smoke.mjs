@@ -210,8 +210,9 @@ async function verifyConversions() {
   const looseTitle='OmniPlay Legacy Loose Conversion'
   const loosePath=await uploadConversionZip('conversion-loose.zip',{
     'Loose/game/options.rpy':options(looseTitle),
-    'Loose/game/script.rpy':script,
+    'Loose/game/script.rpy':script.replace('    "Conversion fixture."','    show compat_blur\n    "Conversion fixture [legacy_probe]."'),
     'Loose/game/splash.rpy':archiveCheck,
+    'Loose/game/01blur.rpy':"python early:\n    from renpy.display.accelerator import transform_render\n    class TestFormatter(renpy.substitutions.Formatter):\n        def get_field(self, name, args, scope):\n            if name == \"legacy_probe\":\n                return 42, name\n            return super(TestFormatter, self).get_field(name, args, scope)\n    renpy.substitutions.formatter = TestFormatter()\ninit python:\n    def compat_render(self, width, height, st, at):\n        return transform_render(self, width, height, st, at)\n    renpy.display.transform.Transform.render = compat_render\nimage compat_blur = Transform(Solid(\"#ff0000\", xysize=(64, 64)), blur=3)\n",
     'Loose/game/definitions.rpy':'python early:\n    import singleton\n    instance = singleton.SingleInstance()\n    assert not instance.initialized\n',
   })
   const loose=await waitConversion(await api('/api/imports','POST',{source:{kind:'archive',path:loosePath},conversion}),looseTitle)
@@ -219,12 +220,13 @@ async function verifyConversions() {
   assert.equal(loose.source.conversion.strategy,'assets')
   const loosePage=await open(loose,true)
   assert.equal(await execute(loosePage,'result = not instance.initialized'),true)
+  assert.equal(await execute(loosePage,'result = renpy.substitute("[legacy_probe]", force=True)'), '42')
   assert.equal(await execute(loosePage,'result = "scripts" not in config.archives and all(n in config.archives for n in ("audio", "images", "fonts"))'),true)
   await loosePage.context().close()
   const modernPath=await uploadConversionZip('conversion-modern.zip',{
     'Modern/game/options.rpy':options(modernTitle),
     'Modern/game/script.rpy':script,
-    'Modern/game/splash.rpy':archiveCheck,
+    'Modern/game/splash.rpy':archiveCheck+"init -99 python:\n    import subprocess\n    result = subprocess.run([\"ps\", \"-A\", \"-o\", \"command\"], capture_output=True, text=True)\n    assert result.returncode == 0 and result.stdout.splitlines() == [\"COMMAND\"]\n    assert subprocess.check_output(\"ps -A --format cmd\", shell=True) == b\"CMD\\n\"\n    try:\n        subprocess.run([\"omniplay-nonexistent-program\"], capture_output=True)\n    except OSError:\n        pass\n    else:\n        raise AssertionError(\"Unexpected subprocess success\")\n",
     'Modern/renpy/vc_version.py':"version = '8.5.3'\n",
     'Modern/lib/py3-windows-x86_64/python3.dll':'version marker',
   })

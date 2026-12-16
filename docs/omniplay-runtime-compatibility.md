@@ -1,0 +1,11 @@
+# Ren'Py browser compatibility (OmniPlay 0.5.5)
+
+A new early script is added during PC project assembly. Reinstall an existing game to receive it. Original archives and saves are not changed.
+
+- Ren'Py 7.8: the old accelerator transform_render API delegates to RenderTransform with normal timing, available dimensions, state updates and actual rendering. No replacement of game-specific shaders.
+- Ren'Py 7.8: restore the old Formatter interface using the current parser and conversion rules; custom formatter subclasses can opt into legacy interpolation. Ordinary games retain the default interpolation path.
+- Ren'Py 8: known process-list commands from splash scripts return an empty listing (with the expected header and text/bytes type). No host process access. Other commands still fail. The exact Interaction release script has not been inspected.
+- Browser smoke fixtures exercise early imports, a rendered blur scene, custom field substitution, process-list results and refusal of unknown commands.
+- Known open items: Blue Skies in-game load requires its traceback. I Am Monika intentionally appears to omit native saves; no save capability inference from a directory name and no global changes to save handling. Full MAS compatibility remains unverified.
+
+Real mod archives are not redistributed or used in CI. The tests reproduce the observed API patterns with synthetic fixtures.

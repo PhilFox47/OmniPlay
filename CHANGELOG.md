@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Add early Ren’Py browser compatibility adapters for legacy transform rendering and custom text formatters, plus limited empty process-list results for known desktop queries in splash scripts. Keep unrelated process execution unsupported.
+
 - Preserve the names of successfully extracted DDLC resource archives using valid empty RPA indexes so mod-template startup checks work with streamed assets.
 
 - Fix legacy DDLC total conversions with their own scripts by inheriting the original loose singleton.py dependency and applying the existing browser compatibility patch.
