@@ -30,7 +30,7 @@ export function pyStringLiteral(src: string): string | null {
   return body.replace(/\\(["'\\nt])/g, (_, c: string) => (c === 'n' ? '\n' : c === 't' ? '\t' : c))
 }
 
-const SAVE_DIR_RE = /(?:^|[\s;])(?:define\s+)?config\.save_directory\s*=\s*(?:_\(\s*)?(r?(?:"[^"\n]*"|'[^'\n]*'))/m
+const SAVE_DIR_RE = /(?:^|[\s;])(?:define\s+)?(?:renpy\.)?config\.save_directory\s*=\s*(?:_\(\s*)?(r?(?:"[^"\n]*"|'[^'\n]*'))/m
 
 export function saveDirFromSource(src: string): string | null {
   const m = src.match(SAVE_DIR_RE)
@@ -85,8 +85,8 @@ function pyExprText(v: unknown): string | null {
   return null
 }
 
-const NAME_RE = /define\s+config\.name\s*=\s*_?\(?\s*(r?(?:"[^"\n]*"|'[^'\n]*'))/
-const VERSION_RE = /define\s+config\.version\s*=\s*_?\(?\s*(r?(?:"[^"\n]*"|'[^'\n]*'))/
+const NAME_RE = /(?:^|[\s;])(?:define\s+)?(?:renpy\.)?config\.name\s*=\s*_?\(?\s*(r?(?:"[^"\n]*"|'[^'\n]*'))/
+const VERSION_RE = /(?:^|[\s;])(?:define\s+)?(?:renpy\.)?config\.version\s*=\s*_?\(?\s*(r?(?:"[^"\n]*"|'[^'\n]*'))/
 
 export function nameVersionFromSource(src: string): { name?: string; version?: string } {
   const n = src.match(NAME_RE)

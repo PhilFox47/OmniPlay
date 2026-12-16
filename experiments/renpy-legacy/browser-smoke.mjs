@@ -188,7 +188,7 @@ async function verifyConversions() {
     'Original/game/images.rpa':fixtureRpa({'images/proof.txt':'original image'}),
     'Original/game/python-packages/singleton.py':'import sys\nclass SingleInstance:\n    def __init__(self, flavor_id=""):\n        self.initialized = False\n        import fcntl\n        fcntl.lockf(self.fp, fcntl.LOCK_EX | fcntl.LOCK_NB)\n    def __del__(self):\n        if not self.initialized:\n            return\n',
     'Original/game/python-packages/singleton.pyo':'obsolete bytecode',
-    'Original/game/scripts.rpa':fixtureRpa({'options.rpy':options(originalTitle),'script.rpy':script}),
+    'Original/game/scripts.rpa':fixtureRpa({'options.rpy':options(originalTitle),'script.rpy':script,'gui.rpy':'define gui.text_color = "#ffffff"\n'}),
   })
   const original=await waitConversion(await api('/api/imports','POST',{source:{kind:'archive',path:originalPath}}),originalTitle)
   // Reproduce the style restore performed by the engine's _after_load.
@@ -238,15 +238,19 @@ async function verifyConversions() {
   await loosePage.context().close()
   const masTitle='OmniPlay Four Archive Conversion'
   const masPath=await uploadConversionZip('conversion-four-archives.zip',{
-    'MAS/game/options.rpy':options(masTitle),
+    'MAS/game/options.rpy':options(masTitle).replace('define config.save_directory = "OmniPlay-Conversion-Shared"\n',''),
+    'MAS/game/0config.rpy':'init -1200 python:\n    renpy.config.save_directory = "Monika After Story"\n',
+    'MAS/game/screens.rpy':'style default:\n    color gui.text_color\n',
     'MAS/game/script.rpy':script,
     'MAS/game/splash.rpy':archiveCheck.replace('("audio", "images", "fonts")','("audio", "images", "fonts", "scripts")'),
     ...Object.fromEntries(['0imports','definitions','script-ch30','zz_dockingstation'].map(n=>['MAS/game/'+n+'.rpy','init: pass\n'])),
   })
   const mas=await waitConversion(await api('/api/imports','POST',{source:{kind:'archive',path:masPath},conversion}),masTitle)
   assert.equal(mas.source.conversion.strategy,'assets')
+  assert.equal(mas.saveDir,'Monika After Story')
   const masPage=await open(mas,true)
   assert.equal(await execute(masPage,'result = all(n in config.archives for n in ("audio", "images", "fonts", "scripts"))'),true)
+  assert.equal(await execute(masPage,'result = gui.text_color == "#ffffff"'),true)
   await masPage.context().close()
   const modernPath=await uploadConversionZip('conversion-modern.zip',{
     'Modern/game/options.rpy':options(modernTitle)+'define config.save = False\n',

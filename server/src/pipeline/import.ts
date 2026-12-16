@@ -115,7 +115,7 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
   const work = join(cfg.workDir, ctx.id)
   await rm(work, { recursive: true, force: true })
   await mkdir(work, { recursive: true })
-  let src: ArchiveSource | null = null
+  let src: ArchiveSource | null = null, conversionSaveDir: string | undefined
   try {
     // 1. Source archive.
     const source: GameSource = {}
@@ -169,6 +169,7 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
       try {
         const combined = await combineDdlc(base, src, p.conversion.strategy)
         src = combined.source
+        conversionSaveDir = combined.saveDirHint
         source.conversion = { kind: 'ddlc', baseArchive: baseRel, baseSha256, strategy: combined.strategy, title: p.conversion.title }
         ctx.log('DDLC mod: ' + combined.strategy + ', inherited ' + combined.inherited + ' entries from ' + baseRel)
       } catch (e) { base.close(); throw e }
@@ -279,7 +280,7 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
     const meta = res.meta
     // A recipe's folder was checked by playing; detection reads options.rpy, which other scripts
     // can override (Hero's Harem Guild sets another folder later).
-    const saveDir = match?.recipe.saveDir ?? meta.saveDir ?? (p.conversion ? 'DDLC-Mod' : undefined)
+    const saveDir = match?.recipe.saveDir ?? meta.saveDir ?? conversionSaveDir ?? (p.conversion ? target?.save_dir || 'DDLC-Mod' : undefined)
 
     // 6. Game id: the existing game, the recipe, or the title.
     const existing = existingGame(db, p.game, match?.recipe.id, saveDir, p.separate || (!!p.conversion && !p.game))

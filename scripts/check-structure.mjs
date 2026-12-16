@@ -66,7 +66,8 @@ const LARGER = {
 // Valid empty RPA index regression for DDLC archive-name compatibility.
 // Early compatibility script is present in the assembled game ZIP.
 // Preserve four original archive identities for MAS while excluding vanilla scripts.
-const TEST_LINES = 16913
+// Cover MAS inherited GUI and qualified configuration assignments before save boot.
+const TEST_LINES = 16920
 const TEST_ROOM = 100
 
 const problems = []

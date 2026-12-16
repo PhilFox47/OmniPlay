@@ -21,3 +21,5 @@ Real mod archives are not redistributed or used in CI. The tests reproduce the o
 
 - Detect legacy Gaussian shaders by name and the actual calling script rather than the immediate engine registration frame. The regression fixture now uses a Gaussian shader name and the postfix increment form. The exact Exit Music Redux archive is still unverified.
 - Recognize MAS's legacy script layout and retain the verified original scripts.rpa name even in assets mode, filtering out original scripts. Existing assets-mode installations retain their project identity and other mods retain the existing three-archive behavior. No pending checkpoints or saves are discarded.
+
+- MAS assets conversions retain the original GUI script if not replaced by the mod, while continuing to omit original story scripts. The source metadata parser recognizes qualified renpy.config assignments, with a scoped MAS save-directory fallback for older compiled scripts. Reinstall keeps the same project identity and save profile; no pending checkpoint is discarded.

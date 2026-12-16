@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Preserve the original GUI dependency for MAS and recognize qualified Ren’Py configuration assignments, including its save directory before startup.
+
 - Recognize legacy Gaussian shader registrations through the engine wrapper and retain the fourth verified DDLC archive identity for MAS without reintroducing vanilla scripts.
 
 - Adapt simple custom blur sampling loops for WebGL and support the legacy MAS utility store's packed data fields without native ctypes.

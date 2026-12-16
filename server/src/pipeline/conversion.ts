@@ -63,7 +63,7 @@ function modRoot(entries: SourceEntry[]): { root: string; flat: boolean } {
 /** Build a read-only virtual source. Mod files override inherited files, even
  * across differently named RPA archives. Original scripts are only inherited
  * for classic overlays. Never inherit desktop saves, caches or firstrun. */
-export async function combineDdlc(base: ArchiveSource, mod: ArchiveSource, requested: ConversionStrategy): Promise<{ source: ArchiveSource; strategy: 'overlay' | 'assets'; inherited: number }> {
+export async function combineDdlc(base: ArchiveSource, mod: ArchiveSource, requested: ConversionStrategy): Promise<{ source: ArchiveSource; strategy: 'overlay' | 'assets'; inherited: number; saveDirHint?: string }> {
   const root = ddlcBaseRoot(base.entries)
   if (root === null) throw new HttpError(400, 'Choose an original DDLC PC archive with the four original RPA archives and character files')
   const layout = modRoot(mod.entries)
@@ -90,10 +90,10 @@ export async function combineDdlc(base: ArchiveSource, mod: ArchiveSource, reque
   }
   if (!modScripts.size) throw new HttpError(400, 'No Ren’Py scripts were found in the mod')
   const strategy = requested === 'auto' ? (ownRuntime ? 'assets' : scriptArchive ? 'overlay' : 'assets') : requested
-  // MAS 0.12's splash checks all four original archive names even when its
-  // own loose scripts replace the originals. Preserve the verified scripts
-  // archive's identity, but filter all original scripts in assets mode.
-  const requiresScriptArchiveName = modPython !== 3 && ['0imports.rpy','definitions.rpy','splash.rpy','script-ch30.rpy','zz_dockingstation.rpy'].every(n => modScripts.has(n))
+  // MAS 0.12 inherits the original GUI definitions and checks all four
+  // archive names. Retain the compatible GUI dependency, not vanilla story
+  // scripts, without changing the existing conversion strategy or identity.
+  const legacyMas = modPython !== 3 && ['0imports.rpy','definitions.rpy','splash.rpy','script-ch30.rpy','zz_dockingstation.rpy'].every(n => modScripts.has(n))
   const names = new Set([...modifications.keys()].map(n => n.toLowerCase()))
   const entries = [...modifications.values()]
   let inherited = 0
@@ -106,14 +106,14 @@ export async function combineDdlc(base: ArchiveSource, mod: ArchiveSource, reque
       // Old mods can replace every script and still import it in python early.
       // Inherit only the known source, not stale bytecode or desktop libraries.
       const legacyHelper = rel === 'python-packages/singleton.py' && modPython !== 3
-      if (strategy === 'assets' && !legacyHelper && !(requiresScriptArchiveName && rel === 'scripts.rpa') && !['audio.rpa','fonts.rpa','images.rpa'].includes(rel.toLowerCase())) continue
+      if (strategy === 'assets' && !legacyHelper && !(legacyMas && rel === 'scripts.rpa') && !['audio.rpa','fonts.rpa','images.rpa'].includes(rel.toLowerCase())) continue
       if (script.test(rel) && modScripts.has(scriptKey(rel))) continue
       // Loose mod scripts must not coexist with inherited compiled versions
       // of the same script inside the original archive (or vice versa).
       if (rpa.test(rel)) {
         const index = await readRpaIndex(entry)
         if (!index) throw new HttpError(400, 'Cannot inspect inherited archive ' + basename(name))
-        const omit = new Set(index.files.filter(file => privateData.test('game/' + file.name) || script.test(file.name) && (strategy === 'assets' || modScripts.has(scriptKey(file.name)))).map(file => file.name))
+        const omit = new Set(index.files.filter(file => privateData.test('game/' + file.name) || script.test(file.name) && (modScripts.has(scriptKey(file.name)) || strategy === 'assets' && !(legacyMas && scriptKey(file.name) === 'gui.rpy'))).map(file => file.name))
         entries.push({ ...entry, inherited: true, omit })
         inherited++
         continue
@@ -124,5 +124,5 @@ export async function combineDdlc(base: ArchiveSource, mod: ArchiveSource, reque
     entries.push({ ...entry, inherited: true })
     inherited++
   }
-  return { source: { kind: 'zip', entries, close() { try { mod.close() } finally { base.close() } } }, strategy, inherited }
+  return { source: { kind: 'zip', entries, close() { try { mod.close() } finally { base.close() } } }, strategy, inherited, ...(legacyMas ? { saveDirHint: 'Monika After Story' } : {}) }
 }

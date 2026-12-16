@@ -9,6 +9,7 @@ import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
 import { openZip, type SourceEntry } from '../pipeline/archive.js'
 import { detectLayout } from '../pipeline/project.js'
+import { saveDirFromSource, nameVersionFromSource } from '../pipeline/detect.js'
 import { combineDdlc, ddlcBaseRoot } from '../pipeline/conversion.js'
 import type { ArchiveSource } from '../pipeline/archive.js'
 import { emptyRpa, readRpaIndex, splitRpa, streamRpaFile } from '../pipeline/rpa.js'
@@ -215,7 +216,7 @@ describe('DDLC total conversion archive composition', () => {
     'Original/game/audio.rpa': buildRpa({'audio/a.ogg':bytes('audio')}),
     'Original/game/fonts.rpa': buildRpa({'font.ttf':bytes('font')}),
     'Original/game/images.rpa': buildRpa({'images/a.png':bytes('image')}),
-    'Original/game/scripts.rpa': buildRpa({'script.rpyc':bytes('old script'), 'options.rpyc':bytes('old options')}),
+    'Original/game/scripts.rpa': buildRpa({'script.rpyc':bytes('old script'), 'options.rpyc':bytes('old options'),'gui.rpyc':bytes('original gui')}),
     'Original/game/python-packages/singleton.py': bytes('original singleton source'),
     'Original/game/python-packages/singleton.pyo': bytes('stale bytecode'),
     'Original/game/firstrun': bytes('old state'),
@@ -270,15 +271,21 @@ describe('DDLC total conversion archive composition', () => {
     expect(overridden.source.entries.filter(e=>e.path==='game/python-packages/singleton.py')).toHaveLength(1)
     expect(overridden.source.entries.find(e=>e.path==='game/python-packages/singleton.py')?.inherited).toBeUndefined()
   })
-  it('retains the verified scripts archive name for MAS assets-only conversions without inheriting original scripts', async () => {
+  it('retains the MAS GUI dependency and four archive names without inheriting vanilla story scripts', async () => {
     const mod = source(Object.fromEntries(['0imports','definitions','splash','script-ch30','zz_dockingstation'].map(n => ['game/' + n + '.rpyc', bytes('mod script')])))
     for (const requested of ['auto','assets'] as const) {
       const combined = await combineDdlc(base(),mod,requested)
       expect(combined.strategy).toBe('assets')
       const scripts = combined.source.entries.find(e => e.path === 'game/scripts.rpa')!
       expect(scripts.inherited).toBe(true)
+      expect(combined.saveDirHint).toBe('Monika After Story')
       expect([...scripts.omit!].sort()).toEqual(['options.rpyc','script.rpyc'])
     }
+  })
+  it('reads qualified configuration assignments before the first save upload', () => {
+    const source = 'init -1200 python:\n    renpy.config.save_directory = "Monika After Story"\n    renpy.config.name = "MAS"\n    renpy.config.version = "0.12.20"'
+    expect(saveDirFromSource(source)).toBe('Monika After Story')
+    expect(nameVersionFromSource(source)).toEqual({ name: 'MAS', version: '0.12.20' })
   })
   it('filters a stale compiled counterpart in an explicitly additive overlay and rejects an invalid base', async () => {
     const mod = source({'game/script.rpy':bytes('label start:')})
