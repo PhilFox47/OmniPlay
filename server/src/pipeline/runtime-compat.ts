@@ -146,13 +146,28 @@ python early:
             )
 
             def shader_compat(self, name, *args, **kwargs):
-                caller = sys._getframe(1).f_code.co_filename.replace(chr(92), "/")
-                if caller.endswith("/01blur.rpy") or caller.endswith("/01blur.rpyc") or "blur" in name.lower():
+                # The immediate caller is normally register_shader in the
+                # engine, not the game's script. Inspect a few caller frames.
+                frame = sys._getframe(1)
+                blur_origin = False
+                for unused in range(8):
+                    if frame is None:
+                        break
+                    caller = frame.f_code.co_filename.replace(chr(92), "/").rsplit("/", 1)[-1]
+                    if caller in ("01blur.rpy", "01blur.rpyc"):
+                        blur_origin = True
+                        break
+                    frame = frame.f_back
+                if blur_origin or "blur" in name.lower() or "gaussian" in name.lower():
                     count = [0]
                     def bounded(match):
                         kind, variable, start, compare, end, step = match.groups()
                         step = step or "1"
                         if float(step) <= 0 or (kind == "int" and "." in step):
+                            return match.group(0)
+                        # Avoid rewriting loops whose bounds are already
+                        # literal constants. They need no compatibility fix.
+                        if re.match(r"^[-+]?[0-9]+(?:\\.[0-9]+)?$", start.strip()) and re.match(r"^[-+]?[0-9]+(?:\\.[0-9]+)?$", end.strip()):
                             return match.group(0)
                         index = "omniplay_sample_%d" % count[0]
                         count[0] += 1

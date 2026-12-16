@@ -270,6 +270,16 @@ describe('DDLC total conversion archive composition', () => {
     expect(overridden.source.entries.filter(e=>e.path==='game/python-packages/singleton.py')).toHaveLength(1)
     expect(overridden.source.entries.find(e=>e.path==='game/python-packages/singleton.py')?.inherited).toBeUndefined()
   })
+  it('retains the verified scripts archive name for MAS assets-only conversions without inheriting original scripts', async () => {
+    const mod = source(Object.fromEntries(['0imports','definitions','splash','script-ch30','zz_dockingstation'].map(n => ['game/' + n + '.rpyc', bytes('mod script')])))
+    for (const requested of ['auto','assets'] as const) {
+      const combined = await combineDdlc(base(),mod,requested)
+      expect(combined.strategy).toBe('assets')
+      const scripts = combined.source.entries.find(e => e.path === 'game/scripts.rpa')!
+      expect(scripts.inherited).toBe(true)
+      expect([...scripts.omit!].sort()).toEqual(['options.rpyc','script.rpyc'])
+    }
+  })
   it('filters a stale compiled counterpart in an explicitly additive overlay and rejects an invalid base', async () => {
     const mod = source({'game/script.rpy':bytes('label start:')})
     const combined = await combineDdlc(base(),mod,'overlay')

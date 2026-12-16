@@ -65,7 +65,8 @@ const LARGER = {
 // Loose legacy DDLC Python helper inheritance and mod override regression.
 // Valid empty RPA index regression for DDLC archive-name compatibility.
 // Early compatibility script is present in the assembled game ZIP.
-const TEST_LINES = 16902
+// Preserve four original archive identities for MAS while excluding vanilla scripts.
+const TEST_LINES = 16913
 const TEST_ROOM = 100
 
 const problems = []

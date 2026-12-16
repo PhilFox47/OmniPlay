@@ -90,6 +90,10 @@ export async function combineDdlc(base: ArchiveSource, mod: ArchiveSource, reque
   }
   if (!modScripts.size) throw new HttpError(400, 'No Ren’Py scripts were found in the mod')
   const strategy = requested === 'auto' ? (ownRuntime ? 'assets' : scriptArchive ? 'overlay' : 'assets') : requested
+  // MAS 0.12's splash checks all four original archive names even when its
+  // own loose scripts replace the originals. Preserve the verified scripts
+  // archive's identity, but filter all original scripts in assets mode.
+  const requiresScriptArchiveName = modPython !== 3 && ['0imports.rpy','definitions.rpy','splash.rpy','script-ch30.rpy','zz_dockingstation.rpy'].every(n => modScripts.has(n))
   const names = new Set([...modifications.keys()].map(n => n.toLowerCase()))
   const entries = [...modifications.values()]
   let inherited = 0
@@ -102,7 +106,7 @@ export async function combineDdlc(base: ArchiveSource, mod: ArchiveSource, reque
       // Old mods can replace every script and still import it in python early.
       // Inherit only the known source, not stale bytecode or desktop libraries.
       const legacyHelper = rel === 'python-packages/singleton.py' && modPython !== 3
-      if (strategy === 'assets' && !legacyHelper && !['audio.rpa','fonts.rpa','images.rpa'].includes(rel.toLowerCase())) continue
+      if (strategy === 'assets' && !legacyHelper && !(requiresScriptArchiveName && rel === 'scripts.rpa') && !['audio.rpa','fonts.rpa','images.rpa'].includes(rel.toLowerCase())) continue
       if (script.test(rel) && modScripts.has(scriptKey(rel))) continue
       // Loose mod scripts must not coexist with inherited compiled versions
       // of the same script inside the original archive (or vice versa).

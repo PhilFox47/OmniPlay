@@ -223,7 +223,7 @@ async function verifyConversions() {
     'Loose/game/python-packages/discord_rpc/__init__.py':'from .connection import ipc\n',
     'Loose/game/python-packages/discord_rpc/connection/__init__.py':'',
     'Loose/game/python-packages/discord_rpc/connection/ipc.py':'import fcntl\nraise AssertionError("Desktop IPC should not run in a browser")\n',
-    'Loose/game/01blur.rpy':"python early:\n    from renpy.display.accelerator import transform_render\n    class TestFormatter(renpy.substitutions.Formatter):\n        def get_field(self, name, args, scope):\n            if name == \"legacy_probe\":\n                return 42, name\n            return super(TestFormatter, self).get_field(name, args, scope)\n    renpy.substitutions.formatter = TestFormatter()\ninit python:\n    def compat_render(self, width, height, st, at):\n        return transform_render(self, width, height, st, at)\n    renpy.display.transform.Transform.render = compat_render\nimage compat_blur = Transform(Solid(\"#ff0000\", xysize=(64, 64)), blur=3)\n"+"\ninit python:\n    renpy.register_shader(\"fixture.blur\", variables=\"uniform sampler2D tex0;\\nattribute vec2 a_tex_coord;\\nvarying vec2 v_tex_coord;\\nuniform float u_fixture_radius;\", vertex_200=\"v_tex_coord = a_tex_coord;\", fragment_200=\"\"\"\n        vec4 total = vec4(0.0);\n        float samples = 0.0;\n        for (float offset = -u_fixture_radius; offset <= u_fixture_radius; offset += 1.0) {\n            total += texture2D(tex0, v_tex_coord + vec2(offset * 0.001, 0.0));\n            samples += 1.0;\n        }\n        gl_FragColor = total / samples;\n    \"\"\")\nimage compat_loop = Transform(Solid(\"#00ff00\", xysize=(64, 64)), mesh=True, shader=\"fixture.blur\", u_fixture_radius=3.0)\n",
+    'Loose/game/01blur.rpy':"python early:\n    from renpy.display.accelerator import transform_render\n    class TestFormatter(renpy.substitutions.Formatter):\n        def get_field(self, name, args, scope):\n            if name == \"legacy_probe\":\n                return 42, name\n            return super(TestFormatter, self).get_field(name, args, scope)\n    renpy.substitutions.formatter = TestFormatter()\ninit python:\n    def compat_render(self, width, height, st, at):\n        return transform_render(self, width, height, st, at)\n    renpy.display.transform.Transform.render = compat_render\nimage compat_blur = Transform(Solid(\"#ff0000\", xysize=(64, 64)), blur=3)\n"+"\ninit python:\n    renpy.register_shader(\"shader.gaussian\", variables=\"uniform sampler2D tex0;\\nattribute vec2 a_tex_coord;\\nvarying vec2 v_tex_coord;\\nuniform float u_fixture_radius;\", vertex_200=\"v_tex_coord = a_tex_coord;\", fragment_200=\"\"\"\n        vec4 total = vec4(0.0);\n        float samples = 0.0;\n        for (float offset = -u_fixture_radius; offset <= u_fixture_radius; offset++) {\n            total += texture2D(tex0, v_tex_coord + vec2(offset * 0.001, 0.0));\n            samples += 1.0;\n        }\n        gl_FragColor = total / samples;\n    \"\"\")\nimage compat_loop = Transform(Solid(\"#00ff00\", xysize=(64, 64)), mesh=True, shader=\"shader.gaussian\", u_fixture_radius=3.0)\n",
     'Loose/game/definitions.rpy':'python early:\n    import singleton\n    instance = singleton.SingleInstance()\n    assert not instance.initialized\n'+"\ninit -100 python in mas_utils:\n    import ctypes\n    class TinyPacked(ctypes.BigEndianStructure):\n        _pack_ = 1\n        _fields_ = [(\"sign\", ctypes.c_ubyte, 1), (\"bits\", ctypes.c_ubyte, 3)]\n    class NestedPacked(ctypes.BigEndianStructure):\n        _pack_ = 1\n        _fields_ = [(\"child\", TinyPacked)]\n    original = TinyPacked()\n    assert original.sign == 0 and original.bits == 0\n    original.sign = 1\n    original.bits = 9\n    assert original.bits == 1\n    nested = NestedPacked()\n    nested.child = original\n    original.bits = 2\n    assert nested.child.sign == 1 and nested.child.bits == 1\n",
   })
   const loose=await waitConversion(await api('/api/imports','POST',{source:{kind:'archive',path:loosePath},conversion}),looseTitle)
@@ -232,10 +232,22 @@ async function verifyConversions() {
   const loosePage=await open(loose,true)
   assert.equal(await execute(loosePage,'result = not instance.initialized'),true)
   assert.equal(await execute(loosePage,'result = store.mas_utils.nested.child.bits == 1'),true)
-  assert.equal(await execute(loosePage,'result = any("omniplay_sample_" in body for priority, body in renpy.gl2.gl2shadercache.shader_part["fixture.blur"].fragment_parts)'),true)
+  assert.equal(await execute(loosePage,'result = any("omniplay_sample_" in body for priority, body in renpy.gl2.gl2shadercache.shader_part["shader.gaussian"].fragment_parts)'),true)
   assert.equal(await execute(loosePage,'result = renpy.substitutions.substitute("[legacy_probe]", force=True)[0]'), '42')
   assert.equal(await execute(loosePage,'result = "scripts" not in config.archives and all(n in config.archives for n in ("audio", "images", "fonts"))'),true)
   await loosePage.context().close()
+  const masTitle='OmniPlay Four Archive Conversion'
+  const masPath=await uploadConversionZip('conversion-four-archives.zip',{
+    'MAS/game/options.rpy':options(masTitle),
+    'MAS/game/script.rpy':script,
+    'MAS/game/splash.rpy':archiveCheck.replace('("audio", "images", "fonts")','("audio", "images", "fonts", "scripts")'),
+    ...Object.fromEntries(['0imports','definitions','script-ch30','zz_dockingstation'].map(n=>['MAS/game/'+n+'.rpy','init: pass\n'])),
+  })
+  const mas=await waitConversion(await api('/api/imports','POST',{source:{kind:'archive',path:masPath},conversion}),masTitle)
+  assert.equal(mas.source.conversion.strategy,'assets')
+  const masPage=await open(mas,true)
+  assert.equal(await execute(masPage,'result = all(n in config.archives for n in ("audio", "images", "fonts", "scripts"))'),true)
+  await masPage.context().close()
   const modernPath=await uploadConversionZip('conversion-modern.zip',{
     'Modern/game/options.rpy':options(modernTitle)+'define config.save = False\n',
     'Modern/game/script.rpy':script,

@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Recognize legacy Gaussian shader registrations through the engine wrapper and retain the fourth verified DDLC archive identity for MAS without reintroducing vanilla scripts.
+
 - Adapt simple custom blur sampling loops for WebGL and support the legacy MAS utility store's packed data fields without native ctypes.
 
 - Fix legacy browser imports of encoding-declared Python modules by retrying the specific Unicode coding error with original bytes. Disable native Discord Rich Presence IPC for the known bundled library without emulating system calls.
