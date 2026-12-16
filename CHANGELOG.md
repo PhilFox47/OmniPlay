@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Correct the modern DDLC template's native-mobile splash guard on the web without overriding global platform flags or the disclaimer.
+
 - Preserve the reusable legacy DDLC visual effects library, adapt its surface capture to the newer renderer and keep desktop identity unavailable in the browser.
 
 

@@ -287,9 +287,10 @@ async function verifyConversions() {
   await effectsPage.context().close()
   const modernPath=await uploadConversionZip('conversion-modern.zip',{
     'Modern/game/options.rpy':options(modernTitle)+'define config.save = False\n',
-    'Modern/game/script.rpy':script.replace('label start:\n','label start:\n    $ modern_story_ready = core_probe_ready and not config.save\n'),
+    'Modern/game/script.rpy':script.replace('label start:\n','label start:\n    $ modern_story_ready = core_probe_ready and web_splash_ready and not config.save\n'),
     'Modern/game/definitions/py/core_ren.py':"\"\"\"renpy\ninit -98 python:\n\"\"\"\nimport subprocess\n\ndef get_process_list():\n    return set(subprocess.run(\"ps -eo comm=\", check=False, shell=True, capture_output=True, text=True).stdout.splitlines())\n\ndef get_user_account_name(command=\"id -un\"):\n    if get_process_list():\n        raise AssertionError(\"Browser must not expose host processes\")\n    return subprocess.run(command, check=False, shell=True, capture_output=True, text=True).stdout.strip() or None\n\ndef other():\n    return subprocess.run(\"id -un\", shell=True, capture_output=True, text=True).stdout\n\nassert get_user_account_name() is None\nassert get_user_account_name(\"whoami\") is None\ntry:\n    other()\nexcept OSError:\n    pass\nelse:\n    raise AssertionError(\"Unexpected identity query outside supported helper\")\ncore_probe_ready = True\n",
     'Modern/game/splash.rpy':archiveCheck+"init -99 python:\n    import subprocess\n    result = subprocess.run([\"ps\", \"-A\", \"-o\", \"command\"], capture_output=True, text=True)\n    assert result.returncode == 0 and result.stdout.splitlines() == [\"COMMAND\"]\n    assert subprocess.check_output(\"ps -A --format cmd\", shell=True) == b\"CMD\\n\"\n    try:\n        subprocess.run([\"omniplay-nonexistent-program\"], capture_output=True)\n    except OSError:\n        pass\n    else:\n        raise AssertionError(\"Unexpected subprocess success\")\n",
+    'Modern/game/definitions/splash.rpy': 'default web_splash_ready = False\nlabel splashscreen:\n    if renpy.mobile:\n        if not renpy.android:\n            $ raise NotImplementedError("DDLC mods are not supported on iOS devices. Please use an Android device or PC to play this mod.")\n        $ raise AssertionError("Native Android asset setup must not run on web")\n    if renpy.mobile:\n        $ web_splash_ready = renpy.emscripten and not renpy.android\n    return\n',
     'Modern/renpy/vc_version.py':"version = '8.5.3'\n",
     'Modern/lib/py3-windows-x86_64/python3.dll':'version marker',
   })
@@ -316,7 +317,7 @@ async function verifyConversions() {
     console.error('Modern init state:',await execute(current,'result = [getattr(renpy.store, "core_probe_ready", False), bool(config.save), renpy.game.exception_info, [(p, n.filename, n.linenumber) for p, n in renpy.game.script.initcode if hasattr(n, "filename") and ("core" in n.filename or "options" in n.filename or "splash" in n.filename)]]'))
     console.error(await current.evaluate(()=>['/traceback.txt','/game/traceback.txt','/log.txt','/game/log.txt','/errors.txt'].map(p=>{try{return p+'\n'+FS.readFile(p,{encoding:'utf8'}).slice(-6000)}catch{return ''}}).filter(Boolean).join('\n')))
   }
-  assert.equal(modernStarted,true,'Modern process detection fixture must reach its story with saves disabled')
+  assert.equal(modernStarted,true,'Modern platform and process detection fixture must reach its story with saves disabled')
   assert.equal(await execute(current,'result = renpy.file("images/proof.txt").read().decode("ascii")'),'original image')
   assert.equal(await execute(current,'result = renpy.can_load("conversion-proof")'),false)
   await noSave.getByRole('button',{name:'Menu',exact:true}).click()

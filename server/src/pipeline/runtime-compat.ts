@@ -278,6 +278,38 @@ python early:
 
             return
 
+        # The modern DDLC template groups native iOS/Android under mobile.
+        # Emscripten also sets mobile, but its assets are assembled already.
+        # Adapt only the recognized template branch, even for compiled scripts,
+        # without changing global platform flags or skipping the disclaimer.
+        def install_ddlc_web_splash():
+            for node in renpy.game.script.namemap.values():
+                if not isinstance(node, renpy.ast.If):
+                    continue
+                filename = "/" + node.filename.replace(chr(92), "/").lstrip("/")
+                if not filename.endswith(("/game/definitions/splash.rpy", "/game/definitions/splash.rpyc")):
+                    continue
+                for index, (condition, block) in enumerate(node.entries):
+                    if condition.strip() != "renpy.mobile" or not block:
+                        continue
+                    guard = block[0]
+                    if not isinstance(guard, renpy.ast.If) or not guard.entries:
+                        continue
+                    check, failure = guard.entries[0]
+                    if check.strip() != "not renpy.android" or len(failure) != 1:
+                        continue
+                    statement = failure[0]
+                    if not isinstance(statement, renpy.ast.Python):
+                        continue
+                    source = statement.code.source or ""
+                    if ("raise NotImplementedError" not in source
+                            or "DDLC mods are not supported on iOS devices." not in source):
+                        continue
+                    node.entries[index] = ("renpy.mobile and not renpy.emscripten", block)
+                    print("[OmniPlay] DDLC native-mobile startup guard excluded the browser.")
+
+        renpy.game.post_init.append(install_ddlc_web_splash)
+
         # DDLC-style desktop process detection has no meaning in a browser.
         # Limit the fallback to documented desktop capability queries from
         # splash scripts and the modern DDLC template's two identity helpers.
