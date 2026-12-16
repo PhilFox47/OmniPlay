@@ -115,10 +115,10 @@ export async function combineDdlc(base: ArchiveSource, mod: ArchiveSource, reque
     if (name.startsWith('game/')) {
       const rel = name.slice(5)
       // DDLC ships singleton as a loose Python helper, not inside scripts.rpa.
-      // Old mods can replace every script and still import it in python early.
-      // Inherit only the known source, not stale bytecode or desktop libraries.
-      const legacyHelper = rel === 'python-packages/singleton.py' && modPython !== 3
-      if (strategy === 'assets' && !legacyHelper && !((legacyMas || helpers.size > 0) && rel === 'scripts.rpa') && !helpers.has(scriptKey(rel)) && !['audio.rpa','fonts.rpa','images.rpa'].includes(rel.toLowerCase())) continue
+      // Mods of either Python generation can still import it in python early.
+      // Inherit only the shared source, not stale bytecode or desktop libraries.
+      const singletonHelper = rel === 'python-packages/singleton.py'
+      if (strategy === 'assets' && !singletonHelper && !((legacyMas || helpers.size > 0) && rel === 'scripts.rpa') && !helpers.has(scriptKey(rel)) && !['audio.rpa','fonts.rpa','images.rpa'].includes(rel.toLowerCase())) continue
       if (script.test(rel) && modScripts.has(scriptKey(rel))) continue
       // Loose mod scripts must not coexist with inherited compiled versions
       // of the same script inside the original archive (or vice versa).

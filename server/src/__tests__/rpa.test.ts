@@ -240,7 +240,7 @@ describe('DDLC total conversion archive composition', () => {
     expect(original.entries.some(e=>e.path==='Original/game/scripts.rpa')).toBe(true)
     expect(mod.entries[0]!.path).toBe('Mod/scripts.rpa')
   })
-  it('inherits assets but not original scripts or Python 2 runtime markers for a modern mod', async () => {
+  it('inherits assets and shared singleton source but not original scripts or Python 2 runtime markers for a modern mod', async () => {
     const mod = source({
       'Modern/game/options.rpy':bytes('define config.name = "Modern"'),
       'Modern/game/script.rpy':bytes('label start:'),
@@ -254,19 +254,21 @@ describe('DDLC total conversion archive composition', () => {
     expect(paths).not.toContain('game/scripts.rpa')
     expect(paths).not.toContain('lib/windows-i686/python27.dll')
     expect(paths).toContain('game/images.rpa')
-    expect(paths).not.toContain('game/python-packages/singleton.py')
+    expect(paths).toContain('game/python-packages/singleton.py')
+    expect(paths).not.toContain('game/python-packages/singleton.pyo')
     expect(paths).toContain('lib/py3-windows-x86_64/python3.dll')
     expect(combined.source.entries.find(e=>e.path==='characters/monika.chr')?.inherited).toBeUndefined()
   })
-  it('inherits the loose DDLC singleton source when a legacy mod replaces all scripts', async () => {
-    const mod = source({'game/definitions.rpy':bytes('python early:\n    import singleton')})
+  it.each([false, true])('inherits the loose DDLC singleton source and preserves a mod override (modern: %s)', async modern => {
+    const runtime: Record<string, Buffer> = modern ? {'lib/py3-windows-x86_64/python3.dll': bytes('engine marker')} : {}
+    const mod = source({...runtime,'game/definitions.rpy':bytes('python early:\n    import singleton')})
     const combined = await combineDdlc(base(),mod,'auto')
     expect(combined.strategy).toBe('assets')
     const paths = combined.source.entries.map(e=>e.path)
     expect(paths).toContain('game/python-packages/singleton.py')
     expect(paths).not.toContain('game/python-packages/singleton.pyo')
     expect(paths).not.toContain('game/scripts.rpa')
-    const own = source({'game/definitions.rpy':bytes('python early:\n    import singleton'),'game/python-packages/singleton.py':bytes('mod singleton')})
+    const own = source({...runtime,'game/definitions.rpy':bytes('python early:\n    import singleton'),'game/python-packages/singleton.py':bytes('mod singleton')})
     const overridden = await combineDdlc(base(),own,'assets')
     expect(overridden.source.entries.filter(e=>e.path==='game/python-packages/singleton.py')).toHaveLength(1)
     expect(overridden.source.entries.find(e=>e.path==='game/python-packages/singleton.py')?.inherited).toBeUndefined()

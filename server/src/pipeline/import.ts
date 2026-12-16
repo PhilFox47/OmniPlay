@@ -302,7 +302,6 @@ async function install(ctx: JobContext<ImportParams>, deps: ImportDeps): Promise
       renpyZip: await engines.projectZip(engine, engineDir),
       rootFiles,
       ...(mutablePolicy ? { rootPolicy: mutablePolicy } : {}),
-      legacy,
       zipPack: { path: join(work, 'zip.pack'), index: zipPack.index },
       assets: assets.index,
       rules,

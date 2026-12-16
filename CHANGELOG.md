@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Fix missing singleton imports in modern DDLC conversions by inheriting the original helper and adapting its desktop file lock for both browser runtime generations.
+
 - Restore the legacy slow text completion entry point for custom text effects while keeping the current engine's event-based callback dispatch.
 
 - Restore the missing name of local game file streams on the legacy Ren'Py browser runtime without changing archive or streamed resource handling.

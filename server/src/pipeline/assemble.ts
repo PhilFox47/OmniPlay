@@ -32,7 +32,6 @@ export interface AssembleOptions {
   /** Validated game-owned resources relative to the project root, not game/. */
   rootFiles?: Map<string, Buffer>
   rootPolicy?: ProjectFilesPolicy
-  legacy?: boolean
   ctx: JobContext
 }
 
@@ -51,21 +50,21 @@ export interface AssembleResult {
 export async function assemble(o: AssembleOptions): Promise<AssembleResult> {
   const extra = new Map(o.extra ?? [])
   const skipBytecode = new Set<string>()
-  if (o.legacy) {
-    const name = 'python-packages/singleton.py'
-    const entry = o.zipPack.index.get(name)
-    const source = extra.get(name) ?? (entry && entry[1] > 0 && entry[1] <= 128 << 10
-      ? await readAll(new RangeStream(o.zipPack.path, entry[0], entry[0] + entry[1]), 128 << 10) : undefined)
-    if (source && source.length <= 128 << 10) {
-      const patched = webSingletonSource(source.toString('utf-8'))
-      if (patched !== null) {
-        extra.set(name, Buffer.from(patched))
-        for (const suffix of ['c', 'o']) {
-          skipBytecode.add(name + suffix)
-          extra.delete(name + suffix)
-        }
-        o.ctx.log('Adapted the desktop singleton library for the browser')
+  // The known DDLC helper is compatible with both Python generations, but
+  // neither browser runtime can acquire a native desktop file lock.
+  const name = 'python-packages/singleton.py'
+  const entry = o.zipPack.index.get(name)
+  const source = extra.get(name) ?? (entry && entry[1] > 0 && entry[1] <= 128 << 10
+    ? await readAll(new RangeStream(o.zipPack.path, entry[0], entry[0] + entry[1]), 128 << 10) : undefined)
+  if (source && source.length <= 128 << 10) {
+    const patched = webSingletonSource(source.toString('utf-8'))
+    if (patched !== null) {
+      extra.set(name, Buffer.from(patched))
+      for (const suffix of ['c', 'o']) {
+        skipBytecode.add(name + suffix)
+        extra.delete(name + suffix)
       }
+      o.ctx.log('Adapted the desktop singleton library for the browser')
     }
   }
   const remote: Array<[string, string]> = []
