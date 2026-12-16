@@ -271,16 +271,31 @@ python early:
         }
 
         def listing(command, caller, options):
-            filename = caller.replace(chr(92), "/").rsplit("/", 1)[-1]
-            if filename not in ("splash.rpy", "splash.rpyc"):
+            filename = "/" + caller.f_code.co_filename.replace(chr(92), "/").lstrip("/")
+            splash = filename.rsplit("/", 1)[-1] in ("splash.rpy", "splash.rpyc")
+            core = filename.endswith("/game/definitions/py/core_ren.py") and caller.f_code.co_name == "get_process_list"
+            if not (splash or core):
                 return None
             if isinstance(command, (list, tuple)) and all(isinstance(part, str) for part in command):
                 command = " ".join(command)
-            if not isinstance(command, str) or command not in commands:
+            extra = {
+                "ps -eo pid,comm": "PID COMMAND",
+                "ps -eo pid,command": "PID COMMAND",
+                "ps -eo comm=": "",
+                "ps -A -o comm=": "",
+                "ps -A -o pid,comm": "PID COMMAND",
+                "ps -ef": "UID PID PPID C STIME TTY TIME CMD",
+                "ps -e": "PID TTY TIME CMD",
+                "tasklist /FO CSV /NH": "",
+                "tasklist /fo csv /nh": "",
+            } if core else {}
+            if not isinstance(command, str) or (command not in commands and command not in extra):
+                if core:
+                    print("[OmniPlay] Unrecognized desktop process listing: %r" % (command,))
                 return None
             if options.get("input") is not None or options.get("stdin") is not None or options.get("executable") is not None:
                 return None
-            text = commands[command]
+            text = commands.get(command, extra.get(command))
             if text:
                 text += "\\n"
             if options.get("text") or options.get("universal_newlines") or options.get("encoding") or options.get("errors"):
@@ -292,7 +307,7 @@ python early:
 
         def browser_run(*args, **kwargs):
             command = args[0] if args else kwargs.get("args")
-            value = listing(command, sys._getframe(1).f_code.co_filename, kwargs) if len(args) <= 1 else None
+            value = listing(command, sys._getframe(1), kwargs) if len(args) <= 1 else None
             if value is None:
                 return run(*args, **kwargs)
             print("[OmniPlay] Desktop process listing unavailable; using an empty list.")
@@ -303,7 +318,7 @@ python early:
 
         def browser_check_output(*args, **kwargs):
             command = args[0] if args else kwargs.get("args")
-            value = listing(command, sys._getframe(1).f_code.co_filename, kwargs) if len(args) <= 1 else None
+            value = listing(command, sys._getframe(1), kwargs) if len(args) <= 1 else None
             if value is None:
                 return check_output(*args, **kwargs)
             print("[OmniPlay] Desktop process listing unavailable; using an empty list.")

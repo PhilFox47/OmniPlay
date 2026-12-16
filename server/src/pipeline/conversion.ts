@@ -1,6 +1,6 @@
 import { basename } from 'node:path'
 import { HttpError, cleanRelPath } from '../util/paths.js'
-import type { ArchiveSource, SourceEntry } from './archive.js'
+import { readAll, type ArchiveSource, type SourceEntry } from './archive.js'
 import { pythonOf } from './detect.js'
 import { detectLayout } from './project.js'
 import { readRpaIndex } from './rpa.js'
@@ -94,11 +94,24 @@ export async function combineDdlc(base: ArchiveSource, mod: ArchiveSource, reque
   // archive names. Retain the compatible GUI dependency, not vanilla story
   // scripts, without changing the existing conversion strategy or identity.
   const legacyMas = modPython !== 3 && ['0imports.rpy','definitions.rpy','splash.rpy','script-ch30.rpy','zz_dockingstation.rpy'].every(n => modScripts.has(n))
+  // A legacy replacement chapter may still reference original effects.
+  // Keep the specific dependencies, not the original story.
+  const helpers = new Set<string>(legacyMas ? ['gui.rpy'] : [])
+  const opening = modifications.get('game/script-ch00.rpy')
+  if (modPython !== 3 && opening && opening.size <= 4 << 20) {
+    const source = (await readAll(await opening.open(), 4 << 20)).toString('utf-8')
+    if (/\bwith\s+dissolve_scene_full\b/.test(source)) helpers.add('transforms.rpy')
+    if (/\bshow\s+screen\s+tear\s*\(/.test(source)) helpers.add('effects.rpy')
+  }
+  for (const helper of helpers) if (modScripts.has(helper)) helpers.delete(helper)
   const names = new Set([...modifications.keys()].map(n => n.toLowerCase()))
   const entries = [...modifications.values()]
   let inherited = 0
   for (const [name, entry] of original) {
-    if (names.has(name.toLowerCase()) || packedModPaths.has(name.toLowerCase())) continue
+    const overridden = names.has(name.toLowerCase()) || packedModPaths.has(name.toLowerCase())
+    // An overridden scripts.rpa can still supply an explicitly needed helper.
+    const helperArchive = overridden && name === 'game/scripts.rpa' && helpers.size > 0
+    if (overridden && !helperArchive) continue
     if (engineData.test(name) && ownRuntime) continue
     if (name.startsWith('game/')) {
       const rel = name.slice(5)
@@ -106,15 +119,18 @@ export async function combineDdlc(base: ArchiveSource, mod: ArchiveSource, reque
       // Old mods can replace every script and still import it in python early.
       // Inherit only the known source, not stale bytecode or desktop libraries.
       const legacyHelper = rel === 'python-packages/singleton.py' && modPython !== 3
-      if (strategy === 'assets' && !legacyHelper && !(legacyMas && (rel === 'scripts.rpa' || scriptKey(rel) === 'gui.rpy')) && !['audio.rpa','fonts.rpa','images.rpa'].includes(rel.toLowerCase())) continue
+      if (strategy === 'assets' && !legacyHelper && !((legacyMas || helpers.size > 0) && rel === 'scripts.rpa') && !helpers.has(scriptKey(rel)) && !['audio.rpa','fonts.rpa','images.rpa'].includes(rel.toLowerCase())) continue
       if (script.test(rel) && modScripts.has(scriptKey(rel))) continue
       // Loose mod scripts must not coexist with inherited compiled versions
       // of the same script inside the original archive (or vice versa).
       if (rpa.test(rel)) {
         const index = await readRpaIndex(entry)
         if (!index) throw new HttpError(400, 'Cannot inspect inherited archive ' + basename(name))
-        const omit = new Set(index.files.filter(file => privateData.test('game/' + file.name) || script.test(file.name) && (modScripts.has(scriptKey(file.name)) || strategy === 'assets' && !(legacyMas && scriptKey(file.name) === 'gui.rpy'))).map(file => file.name))
-        entries.push({ ...entry, inherited: true, omit })
+        const omit = new Set(index.files.filter(file => privateData.test('game/' + file.name) || (helperArchive ? !helpers.has(scriptKey(file.name)) : script.test(file.name) && (modScripts.has(scriptKey(file.name)) || strategy === 'assets' && !helpers.has(scriptKey(file.name))))).map(file => file.name))
+        if (helperArchive && omit.size === index.files.length) continue
+        const helperPath = 'game/_omniplay_base_dependencies.rpa'
+        if (helperArchive && (names.has(helperPath) || packedModPaths.has(helperPath))) throw new HttpError(400, 'The mod archive conflicts with an inherited dependency archive')
+        entries.push({ ...entry, path: helperArchive ? helperPath : name, inherited: true, omit })
         inherited++
         continue
       }

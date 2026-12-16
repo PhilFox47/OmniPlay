@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Restore referenced original DDLC effects and transitions in legacy conversions and support the modern streaming-check process-list helper.
+
 - Preserve the original GUI dependency for MAS and recognize qualified Ren’Py configuration assignments, including its save directory before startup.
 
 - Recognize legacy Gaussian shader registrations through the engine wrapper and retain the fourth verified DDLC archive identity for MAS without reintroducing vanilla scripts.

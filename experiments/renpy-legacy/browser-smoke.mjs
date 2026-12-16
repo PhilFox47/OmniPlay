@@ -188,7 +188,7 @@ async function verifyConversions() {
     'Original/game/images.rpa':fixtureRpa({'images/proof.txt':'original image'}),
     'Original/game/python-packages/singleton.py':'import sys\nclass SingleInstance:\n    def __init__(self, flavor_id=""):\n        self.initialized = False\n        import fcntl\n        fcntl.lockf(self.fp, fcntl.LOCK_EX | fcntl.LOCK_NB)\n    def __del__(self):\n        if not self.initialized:\n            return\n',
     'Original/game/python-packages/singleton.pyo':'obsolete bytecode',
-    'Original/game/scripts.rpa':fixtureRpa({'options.rpy':options(originalTitle),'script.rpy':script,'gui.rpy':'init offset = -2\ninit python:\n    gui.init(640, 360)\ndefine gui.text_color = "#ffffff"\n'}),
+    'Original/game/scripts.rpa':fixtureRpa({'options.rpy':options(originalTitle),'script.rpy':script,'gui.rpy':'init offset = -2\ninit python:\n    gui.init(640, 360)\ndefine gui.text_color = "#ffffff"\n','effects.rpy':'init python:\n    class ParticleBurst(object):\n        pass\nscreen tear(number, offtime, ontime, minimum, maximum):\n    text "Fixture effect"\n','transforms.rpy':'define dissolve_scene_full = Dissolve(0.01)\n'}),
   })
   const original=await waitConversion(await api('/api/imports','POST',{source:{kind:'archive',path:originalPath}}),originalTitle)
   // Reproduce the style restore performed by the engine's _after_load.
@@ -267,9 +267,26 @@ async function verifyConversions() {
   assert.equal(started,true,'MAS fixture must enter the story after GUI initialization')
   assert.equal(await execute(masPage,'result = gui.text_color == "#ffffff"'),true)
   await masPage.context().close()
+  const effectsTitle='OmniPlay Inherited Effects Conversion'
+  const effectsPath=await uploadConversionZip('conversion-effects.zip',{
+    'Effects/game/options.rpy':options(effectsTitle),
+    'Effects/game/script.rpy':script.replace('    "Conversion fixture."','    call ch00'),
+    'Effects/game/script-ch00.rpy':'label ch00:\n    with dissolve_scene_full\n    show screen tear(20, 0.1, 0.1, 0, 40)\n    $ effects_ready = ParticleBurst() is not None\n    "Effects fixture."\n    return\n',
+  })
+  const effects=await waitConversion(await api('/api/imports','POST',{source:{kind:'archive',path:effectsPath},conversion}),effectsTitle)
+  const effectsPage=await open(effects,true)
+  let effectsReady=false
+  for(let i=0;i<60;i++) {
+    effectsReady=await execute(effectsPage,'result = getattr(renpy.store, "effects_ready", False)')
+    if(effectsReady) break
+    await sleep(500)
+  }
+  assert.equal(effectsReady,true,'Inherited effects must execute in the story')
+  await effectsPage.context().close()
   const modernPath=await uploadConversionZip('conversion-modern.zip',{
     'Modern/game/options.rpy':options(modernTitle)+'define config.save = False\n',
     'Modern/game/script.rpy':script,
+    'Modern/game/definitions/py/core.rpy':"init -98 python:\n    ns = {}\n    exec(compile(\"import subprocess\\ndef get_process_list():\\n    return subprocess.run([\\\"ps\\\", \\\"-eo\\\", \\\"pid,comm\\\"], capture_output=True, text=True).stdout\\ndef other():\\n    return subprocess.run([\\\"ps\\\", \\\"-eo\\\", \\\"pid,comm\\\"], capture_output=True, text=True).stdout\\n\", \"game/definitions/py/core_ren.py\", \"exec\"), ns)\n    assert ns[\"get_process_list\"]().splitlines() == [\"PID COMMAND\"]\n    try:\n        ns[\"other\"]()\n    except OSError:\n        pass\n    else:\n        raise AssertionError(\"Unexpected process listing outside supported helper\")\n",
     'Modern/game/splash.rpy':archiveCheck+"init -99 python:\n    import subprocess\n    result = subprocess.run([\"ps\", \"-A\", \"-o\", \"command\"], capture_output=True, text=True)\n    assert result.returncode == 0 and result.stdout.splitlines() == [\"COMMAND\"]\n    assert subprocess.check_output(\"ps -A --format cmd\", shell=True) == b\"CMD\\n\"\n    try:\n        subprocess.run([\"omniplay-nonexistent-program\"], capture_output=True)\n    except OSError:\n        pass\n    else:\n        raise AssertionError(\"Unexpected subprocess success\")\n",
     'Modern/renpy/vc_version.py':"version = '8.5.3'\n",
     'Modern/lib/py3-windows-x86_64/python3.dll':'version marker',

@@ -68,7 +68,8 @@ const LARGER = {
 // Preserve four original archive identities for MAS while excluding vanilla scripts.
 // Cover MAS inherited GUI and qualified configuration assignments before save boot.
 // Cover both loose and packed inherited GUI dependencies and mod overrides.
-const TEST_LINES = 16930
+// Cover missing original visual helpers and the modern process-list caller.
+const TEST_LINES = 16943
 const TEST_ROOM = 100
 
 const problems = []

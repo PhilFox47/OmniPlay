@@ -216,7 +216,7 @@ describe('DDLC total conversion archive composition', () => {
     'Original/game/audio.rpa': buildRpa({'audio/a.ogg':bytes('audio')}),
     'Original/game/fonts.rpa': buildRpa({'font.ttf':bytes('font')}),
     'Original/game/images.rpa': buildRpa({'images/a.png':bytes('image')}),
-    'Original/game/scripts.rpa': buildRpa({'script.rpyc':bytes('old script'), 'options.rpyc':bytes('old options'),'gui.rpyc':bytes('original gui')}),
+    'Original/game/scripts.rpa': buildRpa({'script.rpyc':bytes('old script'), 'options.rpyc':bytes('old options'),'gui.rpyc':bytes('original gui'),'effects.rpyc':bytes('original effects'),'transforms.rpyc':bytes('original transforms')}),
     'Original/game/python-packages/singleton.py': bytes('original singleton source'),
     'Original/game/python-packages/singleton.pyo': bytes('stale bytecode'),
     'Original/game/firstrun': bytes('old state'),
@@ -279,7 +279,7 @@ describe('DDLC total conversion archive composition', () => {
       const scripts = combined.source.entries.find(e => e.path === 'game/scripts.rpa')!
       expect(scripts.inherited).toBe(true)
       expect(combined.saveDirHint).toBe('Monika After Story')
-      expect([...scripts.omit!].sort()).toEqual(['options.rpyc','script.rpyc'])
+      expect([...scripts.omit!].sort()).toEqual(['effects.rpyc','options.rpyc','script.rpyc','transforms.rpyc'])
     }
   })
   it('inherits a loose original GUI for a MAS conversion but never overrides the mod GUI', async () => {
@@ -291,6 +291,16 @@ describe('DDLC total conversion archive composition', () => {
     const replaced = await combineDdlc(original,source({...files,'game/gui.rpyc':bytes('mod gui')}),'assets')
     expect(replaced.source.entries.some(e=>e.path==='game/gui.rpy')).toBe(false)
     expect(replaced.source.entries.find(e=>e.path==='game/scripts.rpa')!.omit!.has('gui.rpyc')).toBe(true)
+  })
+  it('inherits referenced legacy effects and transitions without overriding mod helpers or story scripts', async () => {
+    const opening = bytes('label ch00:\n    with dissolve_scene_full\n    show screen tear(20, 0.1, 0.1, 0, 40)\n')
+    const mod = source({'game/script-ch00.rpy':opening})
+    const combined = await combineDdlc(base(),mod,'assets')
+    expect([...combined.source.entries.find(e=>e.path==='game/scripts.rpa')!.omit!].sort()).toEqual(['gui.rpyc','options.rpyc','script.rpyc'])
+    const own = source({'game/script-ch00.rpy':opening,'game/scripts.rpa':buildRpa({'effects.rpy':bytes('mod effects')})})
+    const replaced = await combineDdlc(base(),own,'assets')
+    const helpers = replaced.source.entries.find(e=>e.path==='game/_omniplay_base_dependencies.rpa')!
+    expect([...helpers.omit!].sort()).toEqual(['effects.rpyc','gui.rpyc','options.rpyc','script.rpyc'])
   })
   it('reads qualified configuration assignments before the first save upload', () => {
     const source = 'init -1200 python:\n    renpy.config.save_directory = "Monika After Story"\n    renpy.config.name = "MAS"\n    renpy.config.version = "0.12.20"'
