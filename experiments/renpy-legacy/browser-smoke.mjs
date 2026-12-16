@@ -191,8 +191,10 @@ async function verifyConversions() {
     'Original/game/scripts.rpa':fixtureRpa({'options.rpy':options(originalTitle),'script.rpy':script}),
   })
   const original=await waitConversion(await api('/api/imports','POST',{source:{kind:'archive',path:originalPath}}),originalTitle)
+  // Reproduce the style restore performed by the engine's _after_load.
+  const aliasScript='style window is default\nstyle compat_window is window\n'
   const classicPath=await uploadConversionZip('conversion-classic.zip',{
-    'Classic/scripts.rpa':fixtureRpa({'options.rpy':options(classicTitle),'script.rpy':script,'splash.rpy':archiveCheck,'images/proof.txt':'classic override'}),
+    'Classic/scripts.rpa':fixtureRpa({'options.rpy':options(classicTitle),'script.rpy':script,'splash.rpy':archiveCheck,'styles.rpy':aliasScript,'images/proof.txt':'classic override'}),
   })
   const conversion={kind:'ddlc',baseArchive:originalPath,strategy:'auto'}
   const classic=await waitConversion(await api('/api/imports','POST',{source:{kind:'archive',path:classicPath},conversion}),classicTitle)
@@ -204,6 +206,10 @@ async function verifyConversions() {
   assert.equal(await execute(legacy,'result = renpy.file("fonts/base.txt").read().decode("ascii")'),'base font')
   assert.equal(await execute(legacy,'renpy.take_screenshot()\nrenpy.save("conversion-proof")\nresult = renpy.can_load("conversion-proof")'),true)
   assert.equal(await legacy.evaluate(()=>window.__renplayRuntime.flush(10000)),true)
+  // Reassigning a style after init must not turn a later restore into a
+  // self-parent cycle. Use the same language rebuild as native _after_load.
+  assert.equal(await execute(legacy,"style.window = style.compat_window\nrenpy.change_language(renpy.game.preferences.language, force=True)\nresult = renpy.style.styles[(\"window\",)] is not renpy.style.styles[(\"compat_window\",)]"),true)
+  assert.equal(await execute(legacy,'result = renpy.style.styles[("window",)].__getstate__()["parent"] == ("default",)'),true)
   await legacy.context().close()
   // A legacy mod with loose replacement scripts still needs DDLC's separate
   // Python helper before Ren'Py finishes loading the scripts.
@@ -220,7 +226,7 @@ async function verifyConversions() {
   assert.equal(loose.source.conversion.strategy,'assets')
   const loosePage=await open(loose,true)
   assert.equal(await execute(loosePage,'result = not instance.initialized'),true)
-  assert.equal(await execute(loosePage,'result = renpy.substitute("[legacy_probe]", force=True)'), '42')
+  assert.equal(await execute(loosePage,'result = renpy.substitutions.substitute("[legacy_probe]", force=True)[0]'), '42')
   assert.equal(await execute(loosePage,'result = "scripts" not in config.archives and all(n in config.archives for n in ("audio", "images", "fonts"))'),true)
   await loosePage.context().close()
   const modernPath=await uploadConversionZip('conversion-modern.zip',{

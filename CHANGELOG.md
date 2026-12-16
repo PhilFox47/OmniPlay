@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Restore independent named styles when legacy games alias them at runtime, avoiding recursive parent chains during a language rebuild after loading.
+
 - Respect an explicit Ren’Py save-disabled configuration in the player while keeping persistent data synchronization and existing save slots intact.
 
 - Add early Ren’Py browser compatibility adapters for legacy transform rendering and custom text formatters, plus limited empty process-list results for known desktop queries in splash scripts. Keep unrelated process execution unsupported.

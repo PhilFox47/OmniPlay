@@ -63,6 +63,32 @@ python early:
                 substitutions.Formatter = LegacyFormatter
                 substitutions.interpolate = legacy_interpolate
                 print("[OmniPlay] Legacy text formatter API available.")
+            # Old games reassign named styles at runtime (for example
+            # style.window = style.window_monika). Ren'Py's language restore
+            # mutates the object for each name, which can create a parent cycle
+            # when two names now point to the same object. Split aliases only
+            # when the saved style graph had distinct definitions.
+            style_module = renpy.style
+            restore_styles = style_module.restore
+
+            def restore_named_styles(backup):
+                styles = style_module.styles
+                for name, saved in backup.items():
+                    current = styles.get(name)
+                    if current is None:
+                        continue
+                    canonical = current.__getstate__()["name"]
+                    if canonical is None or canonical == name or canonical not in backup:
+                        continue
+                    if saved == backup[canonical]:
+                        continue
+                    if styles.get(canonical) is not current:
+                        continue
+                    styles[name] = style_module.Style(None, name=name)
+                    print("[OmniPlay] Restored independent style: %s" % (name,))
+                return restore_styles(backup)
+
+            style_module.restore = restore_named_styles
             return
 
         # DDLC-style desktop process detection has no meaning in a browser.
