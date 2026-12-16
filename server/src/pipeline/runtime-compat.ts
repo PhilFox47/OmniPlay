@@ -47,7 +47,8 @@ python early:
                     and loader.loadable("python-packages/discord_rpc/__init__.py")
                     and loader.loadable("python-packages/discord_rpc/connection/ipc.py")):
                 import types
-                rpc = types.ModuleType("discord_rpc")
+                # Python 2 ModuleType requires a byte-string name even with unicode_literals.
+                rpc = types.ModuleType(b"discord_rpc")
                 rpc.__doc__ = "Desktop Discord Rich Presence is unavailable in the browser."
                 def offline_rpc(*args, **kwargs):
                     return None
