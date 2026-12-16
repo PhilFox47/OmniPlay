@@ -134,6 +134,106 @@ python early:
                 return restore_styles(backup)
 
             style_module.restore = restore_named_styles
+
+            # WebGL 1 requires constant loop limits. Only adapt simple ascending
+            # sample loops in custom blur shaders, not general GLSL programs.
+            import re
+            import renpy.gl2.gl2shadercache as shaders
+            shader_init = shaders.ShaderPart.__init__
+            blur_loop = re.compile(
+                r"for\\s*\\(\\s*(float|int)\\s+(offset|i)\\s*=\\s*([^;]+);"
+                r"\\s*\\2\\s*(<=|<)\\s*([^;]+);\\s*(?:\\2\\s*\\+=\\s*([0-9]+(?:\\.[0-9]+)?)|\\2\\s*\\+\\+|\\+\\+\\s*\\2)\\s*\\)\\s*\\{"
+            )
+
+            def shader_compat(self, name, *args, **kwargs):
+                caller = sys._getframe(1).f_code.co_filename.replace(chr(92), "/")
+                if caller.endswith("/01blur.rpy") or caller.endswith("/01blur.rpyc") or "blur" in name.lower():
+                    count = [0]
+                    def bounded(match):
+                        kind, variable, start, compare, end, step = match.groups()
+                        step = step or "1"
+                        if float(step) <= 0 or (kind == "int" and "." in step):
+                            return match.group(0)
+                        index = "omniplay_sample_%d" % count[0]
+                        count[0] += 1
+                        # Evaluate the sample coordinate using a constant-loop
+                        # counter. Runtime radii still decide when to stop.
+                        return ("for (int %s = 0; %s < 128; ++%s) { "
+                                "%s %s = (%s) + %s(%s) * %s(%s); "
+                                "if (!(%s %s (%s))) break;" %
+                                (index, index, index, kind, variable, start, kind, index,
+                                 kind, step, variable, compare, end))
+                    for key in list(kwargs):
+                        value = kwargs[key]
+                        if key.startswith("fragment_") and isinstance(value, basestring) and "texture2D" in value:
+                            kwargs[key] = blur_loop.sub(bounded, value)
+                    if count[0]:
+                        print("[OmniPlay] Bounded WebGL blur sample loops: %s (%d)" % (name, count[0]))
+                return shader_init(self, name, *args, **kwargs)
+
+            shaders.ShaderPart.__init__ = shader_compat
+
+            # MAS's mas_utils uses ctypes only to hold unsigned-byte bitfields
+            # and nested structures in its integer/float packing helpers.
+            # Do not advertise a global ctypes module or emulate native memory.
+            import types
+            native_import = __builtin__.__import__
+            class UnsignedByte(object):
+                pass
+
+            class PackedFields(object):
+                def __init__(self):
+                    if getattr(type(self), "_pack_", None) != 1:
+                        raise TypeError("Only explicitly packed fields are supported")
+                    for field in self._fields_:
+                        name, kind = field[:2]
+                        if kind is UnsignedByte and len(field) == 3 and 1 <= field[2] <= 8:
+                            setattr(self, name, 0)
+                        elif len(field) == 2 and isinstance(kind, type) and issubclass(kind, PackedFields):
+                            setattr(self, name, kind())
+                        else:
+                            raise TypeError("Unsupported packed field layout")
+
+                def __setattr__(self, name, value):
+                    for field in self._fields_:
+                        if field[0] != name:
+                            continue
+                        kind = field[1]
+                        if kind is UnsignedByte and len(field) == 3:
+                            if not isinstance(value, (int, long)):
+                                raise TypeError("Packed bitfield requires an integer")
+                            value &= (1 << field[2]) - 1
+                        elif len(field) == 2 and isinstance(kind, type) and issubclass(kind, PackedFields):
+                            if not isinstance(value, kind):
+                                raise TypeError("Invalid nested packed structure")
+                            copied = kind()
+                            for nested in kind._fields_:
+                                setattr(copied, nested[0], getattr(value, nested[0]))
+                            value = copied
+                        else:
+                            raise TypeError("Unsupported packed field layout")
+                        object.__setattr__(self, name, value)
+                        return
+                    raise AttributeError(name)
+
+            packed_ctypes = types.ModuleType(b"ctypes")
+            packed_ctypes.c_ubyte = UnsignedByte
+            packed_ctypes.BigEndianStructure = PackedFields
+
+            def import_compat(name, globals=None, locals=None, fromlist=(), level=-1):
+                if (name == "ctypes" and globals is not None
+                        and globals.get("__name__") == "store.mas_utils"
+                        and not fromlist
+                        and sys._getframe(1).f_code.co_filename.replace(chr(92), "/").rsplit("/", 1)[-1] in ("definitions.rpy", "definitions.rpyc")):
+                    try:
+                        return native_import(name, globals, locals, fromlist, level)
+                    except ImportError:
+                        print("[OmniPlay] Using Python packed fields for mas_utils (no native ctypes).")
+                        return packed_ctypes
+                return native_import(name, globals, locals, fromlist, level)
+
+            __builtin__.__import__ = import_compat
+
             return
 
         # DDLC-style desktop process detection has no meaning in a browser.
