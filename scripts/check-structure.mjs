@@ -69,7 +69,8 @@ const LARGER = {
 // Cover MAS inherited GUI and qualified configuration assignments before save boot.
 // Cover both loose and packed inherited GUI dependencies and mod overrides.
 // Cover missing original visual helpers and the modern process-list caller.
-const TEST_LINES = 16943
+// Include runtime save-capability message diagnostics in the browser regression.
+const TEST_LINES = 16953
 const TEST_ROOM = 100
 
 const problems = []

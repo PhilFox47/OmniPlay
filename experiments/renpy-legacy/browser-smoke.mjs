@@ -299,10 +299,19 @@ async function verifyConversions() {
   assert.equal(await execute(current,'result = renpy.can_load("conversion-proof")'),false)
   await current.context().close()
   const noSave=await browser.newPage({viewport:{width:1280,height:800}})
+  await noSave.addInitScript(()=>{ window.__saveProbe=[]; window.addEventListener('message',e=>{ if(e.data?.type==='renplay:info'||e.data?.type==='renplay:ready') window.__saveProbe.push({type:e.data.type,saveEnabled:e.data.saveEnabled}) }) })
   await noSave.goto(base+'/play/'+modern.id)
   await noSave.getByRole('button',{name:'Menu',exact:true}).waitFor({timeout:120000})
   await noSave.getByRole('button',{name:'Menu',exact:true}).click()
-  await noSave.getByText('This game disables save slots.',{exact:true}).waitFor({timeout:20000})
+  try {
+    await noSave.getByText('This game disables save slots.',{exact:true}).waitFor({timeout:20000})
+  } catch(error) {
+    console.error('Save capability messages:',await noSave.evaluate(()=>window.__saveProbe))
+    const frame=noSave.frames().find(f=>f.url().includes('/g/'+modern.id+'/'))
+    if(frame) console.error('Actual game save flag:',await execute(frame,'result = bool(config.save)').catch(e=>String(e)))
+    console.error('Player UI:',(await noSave.locator('body').innerText()).slice(0,2000))
+    throw error
+  }
   assert.equal(await noSave.getByRole('button',{name:'Save now',exact:true}).count(),0)
   await noSave.getByRole('button',{name:'Sync and exit',exact:true}).waitFor()
   await noSave.context().close()
