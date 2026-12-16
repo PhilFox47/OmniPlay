@@ -13,3 +13,5 @@ Offline play requires a previous successful online boot and available local brow
 ## Personal file management (0.5.3)
 
 The Personal files tab is available for supported games. Edit only after closing the game on every device. The player has a Game files menu for live changes. Both editors use the same path policy and limits. A server lease reflects online sessions and expires after 50 seconds without a heartbeat. Revisions still protect offline edits. Recovery lists retained revisions and conflict copies, with export and explicit restore for the current base. Local pending project records can also be exported. A pending server checkpoint must still be completed on the originating device. Restoring personal files does not roll back save slots.
+
+Save upload conflicts and rejected writes report the HTTP status, relative save path and the server's error, while leaving the local queue intact. Export local project files and the profile recovery ZIP before any manual recovery; do not clear browser storage or reset a pending checkpoint.

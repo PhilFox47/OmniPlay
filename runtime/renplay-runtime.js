@@ -564,8 +564,7 @@
         // 409 on a delete: another device saved the file since, so it stays and comes back here.
         var deleteKept = !item.data && r.status === 409
         if (project && (r.status === 409 || r.status === 412 || r.status === 422)) {
-          project.fail(Error('A related save needs recovery. The local copy is kept.'))
-          throw Error('HTTP ' + r.status)
+          return r.json().catch(function () { return {} }).then(function (answer) { project.fail(Error('A related save needs recovery (HTTP ' + r.status + ', ' + path + '). ' + (answer.error || '') + ' The local copy is kept.')); throw Error('HTTP ' + r.status) })
         }
         if (!r.ok && !deleteKept && !(r.status === 404 && !item.data && !cfg.saveProfile)) throw new Error('HTTP ' + r.status)
         state.online = true
