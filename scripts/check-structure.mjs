@@ -16,7 +16,7 @@ const SHARED = join(SERVER, 'shared')
 const MAX_LINES = 600
 const LARGER = {
   'selector/src/index.css': 2256,
-  'runtime/renplay-runtime.js': 1699, // Project checkpoint integration uses the existing boot, save queue and flush hooks.
+  'runtime/renplay-runtime.js': 1608, // Project checkpoint integration uses the existing boot, save queue and flush hooks.
   'server/src/art/store.ts': 839,
 }
 
@@ -73,7 +73,8 @@ const LARGER = {
 // Cover compiled and packed effect dependencies and preserve the modern runtime capability regression.
 // Cover the SDL loose-file name contract and preserve archive/callback semantics.
 // Cover shared singleton inheritance and recognized versus unrelated source on modern web builds.
-const TEST_LINES = 16995
+// Preserve coverage for predictive image caching, priority, deduplication, eviction, retry, and frame isolation.
+const TEST_LINES = 17107
 const TEST_ROOM = 100
 
 const problems = []

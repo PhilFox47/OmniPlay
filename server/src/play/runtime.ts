@@ -26,7 +26,7 @@ export function readRuntimes(): Runtimes {
     `;(function () {\n'use strict'\n// A page that loads the runtime twice keeps the first.\nif (window.__renplayPlayer) return\nwindow.__renplayPlayer = true\n${player}\n${own}\n})()\n`
   const renpy = wrap(
     read('renplay-legacy-errors.js') + '\n' + read('renplay-project-files.js') + '\n' +
-    read('renplay-asset-streaming.js') + '\nvar renpyAssetPrediction = ' +
+    read('renplay-frame-pacing.js') + '\n' + read('renplay-asset-streaming.js') + '\nvar renpyAssetPrediction = ' +
     JSON.stringify(read('renplay-asset-prediction.py')) + '\n' + read('renplay-runtime.js'),
   )
   // Inside a script tag: a closing tag in the text would end it.
