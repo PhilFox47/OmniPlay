@@ -1,6 +1,6 @@
 import { basename } from 'node:path'
 import { HttpError, cleanRelPath } from '../util/paths.js'
-import { readAll, type ArchiveSource, type SourceEntry } from './archive.js'
+import type { ArchiveSource, SourceEntry } from './archive.js'
 import { pythonOf } from './detect.js'
 import { detectLayout } from './project.js'
 import { readRpaIndex } from './rpa.js'
@@ -94,14 +94,13 @@ export async function combineDdlc(base: ArchiveSource, mod: ArchiveSource, reque
   // archive names. Retain the compatible GUI dependency, not vanilla story
   // scripts, without changing the existing conversion strategy or identity.
   const legacyMas = modPython !== 3 && ['0imports.rpy','definitions.rpy','splash.rpy','script-ch30.rpy','zz_dockingstation.rpy'].every(n => modScripts.has(n))
-  // A legacy replacement chapter may still reference original effects.
-  // Keep the specific dependencies, not the original story.
+  // The legacy ch00 replacement layout can depend on DDLC's reusable
+  // visual effects library throughout the story. Select the whole library
+  // from the script inventory, including compiled and packed chapters,
+  // rather than searching a single source file for individual calls.
   const helpers = new Set<string>(legacyMas ? ['gui.rpy'] : [])
-  const opening = modifications.get('game/script-ch00.rpy')
-  if (modPython !== 3 && opening && opening.size <= 4 << 20) {
-    const source = (await readAll(await opening.open(), 4 << 20)).toString('utf-8')
-    if (/\bwith\s+dissolve_scene_full\b/.test(source)) helpers.add('transforms.rpy')
-    if (/\bshow\s+screen\s+tear\s*\(/.test(source)) helpers.add('effects.rpy')
+  if (modPython !== 3 && modScripts.has('script-ch00.rpy')) {
+    for (const helper of ['effects.rpy', 'transforms.rpy', 'glitchtext.rpy']) helpers.add(helper)
   }
   for (const helper of helpers) if (modScripts.has(helper)) helpers.delete(helper)
   const names = new Set([...modifications.keys()].map(n => n.toLowerCase()))

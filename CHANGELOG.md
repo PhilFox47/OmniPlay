@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Preserve the reusable legacy DDLC visual effects library, adapt its surface capture to the newer renderer and keep desktop identity unavailable in the browser.
+
 
 - Restore referenced original DDLC effects and transitions in legacy conversions and support the modern streaming-check process-list helper.
 

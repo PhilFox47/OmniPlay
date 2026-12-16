@@ -70,7 +70,8 @@ const LARGER = {
 // Cover both loose and packed inherited GUI dependencies and mod overrides.
 // Cover missing original visual helpers and the modern process-list caller.
 // Include runtime save-capability message diagnostics in the browser regression.
-const TEST_LINES = 16953
+// Cover compiled and packed effect dependencies and preserve the modern runtime capability regression.
+const TEST_LINES = 16957
 const TEST_ROOM = 100
 
 const problems = []

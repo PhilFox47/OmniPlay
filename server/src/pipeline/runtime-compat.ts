@@ -188,6 +188,33 @@ python early:
 
             shaders.ShaderPart.__init__ = shader_compat
 
+            # DDLC's legacy surface effects call the renderer's old two-argument
+            # screenshot API. GL2Draw is a Cython type, so adapt the shared
+            # screenshot helper after init instead of replacing the renderer.
+            # Draw the previous render tree to capture real pixels even when
+            # the browser has discarded the presented framebuffer.
+            def install_surface_capture():
+                original = getattr(renpy.store, "screenshot_srf", None)
+                code = getattr(original, "__code__", None)
+                if (code is None or code.co_argcount != 0
+                        or "screenshot" not in code.co_names
+                        or "draw" not in code.co_names
+                        or code.co_filename.replace(chr(92), "/").rsplit("/", 1)[-1] not in ("effects.rpy", "effects.rpyc")):
+                    return
+
+                def screenshot_srf():
+                    try:
+                        return original()
+                    except TypeError as error:
+                        if "screenshot() takes exactly 1 positional argument (2 given)" not in str(error):
+                            raise
+                        return renpy.display.draw.screenshot(renpy.game.interface.surftree)
+
+                renpy.store.screenshot_srf = screenshot_srf
+                print("[OmniPlay] Legacy surface capture API available.")
+
+            renpy.game.post_init.append(install_surface_capture)
+
             # MAS's mas_utils uses ctypes only to hold unsigned-byte bitfields
             # and nested structures in its integer/float packing helpers.
             # Do not advertise a global ctypes module or emulate native memory.
@@ -252,7 +279,8 @@ python early:
             return
 
         # DDLC-style desktop process detection has no meaning in a browser.
-        # Limit the fallback to exact process-list queries made by splash scripts.
+        # Limit the fallback to documented desktop capability queries from
+        # splash scripts and the modern DDLC template's two identity helpers.
         # Never simulate arbitrary subprocess execution or access host processes.
         import subprocess
         commands = {
@@ -270,11 +298,13 @@ python early:
             "tasklist": "Image Name PID Session Name Session# Mem Usage",
         }
 
-        def listing(command, caller, options):
+        def desktop_query(command, caller, options):
             filename = "/" + caller.f_code.co_filename.replace(chr(92), "/").lstrip("/")
             splash = filename.rsplit("/", 1)[-1] in ("splash.rpy", "splash.rpyc")
-            core = filename.endswith("/game/definitions/py/core_ren.py") and caller.f_code.co_name == "get_process_list"
-            if not (splash or core):
+            template = filename.endswith("/game/definitions/py/core_ren.py")
+            core = template and caller.f_code.co_name == "get_process_list"
+            identity = template and caller.f_code.co_name == "get_user_account_name"
+            if not (splash or core or identity):
                 return None
             if isinstance(command, (list, tuple)) and all(isinstance(part, str) for part in command):
                 command = " ".join(command)
@@ -289,13 +319,20 @@ python early:
                 "tasklist /FO CSV /NH": "",
                 "tasklist /fo csv /nh": "",
             } if core else {}
-            if not isinstance(command, str) or (command not in commands and command not in extra):
-                if core:
-                    print("[OmniPlay] Unrecognized desktop process listing: %r" % (command,))
-                return None
             if options.get("input") is not None or options.get("stdin") is not None or options.get("executable") is not None:
                 return None
-            text = commands.get(command, extra.get(command))
+            if identity:
+                # The template returns None when stdout is empty. Never expose
+                # an OmniPlay account name or a server/browser host identity.
+                if command not in ("whoami", "id -un"):
+                    return None
+                text = ""
+            else:
+                if not isinstance(command, str) or (command not in commands and command not in extra):
+                    if core:
+                        print("[OmniPlay] Unrecognized desktop process listing: %r" % (command,))
+                    return None
+                text = commands.get(command, extra.get(command))
             if text:
                 text += "\\n"
             if options.get("text") or options.get("universal_newlines") or options.get("encoding") or options.get("errors"):
@@ -307,10 +344,10 @@ python early:
 
         def browser_run(*args, **kwargs):
             command = args[0] if args else kwargs.get("args")
-            value = listing(command, sys._getframe(1), kwargs) if len(args) <= 1 else None
+            value = desktop_query(command, sys._getframe(1), kwargs) if len(args) <= 1 else None
             if value is None:
                 return run(*args, **kwargs)
-            print("[OmniPlay] Desktop process listing unavailable; using an empty list.")
+            print("[OmniPlay] Desktop capability unavailable; using the browser-safe result.")
             capture = kwargs.get("capture_output", False)
             stdout = value if capture or kwargs.get("stdout") == subprocess.PIPE else None
             stderr = value[:0] if capture or kwargs.get("stderr") == subprocess.PIPE else None
@@ -318,10 +355,10 @@ python early:
 
         def browser_check_output(*args, **kwargs):
             command = args[0] if args else kwargs.get("args")
-            value = listing(command, sys._getframe(1), kwargs) if len(args) <= 1 else None
+            value = desktop_query(command, sys._getframe(1), kwargs) if len(args) <= 1 else None
             if value is None:
                 return check_output(*args, **kwargs)
-            print("[OmniPlay] Desktop process listing unavailable; using an empty list.")
+            print("[OmniPlay] Desktop capability unavailable; using the browser-safe result.")
             return value
 
         subprocess.run = browser_run

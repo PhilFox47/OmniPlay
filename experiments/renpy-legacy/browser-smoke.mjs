@@ -188,7 +188,7 @@ async function verifyConversions() {
     'Original/game/images.rpa':fixtureRpa({'images/proof.txt':'original image'}),
     'Original/game/python-packages/singleton.py':'import sys\nclass SingleInstance:\n    def __init__(self, flavor_id=""):\n        self.initialized = False\n        import fcntl\n        fcntl.lockf(self.fp, fcntl.LOCK_EX | fcntl.LOCK_NB)\n    def __del__(self):\n        if not self.initialized:\n            return\n',
     'Original/game/python-packages/singleton.pyo':'obsolete bytecode',
-    'Original/game/scripts.rpa':fixtureRpa({'options.rpy':options(originalTitle),'script.rpy':script,'gui.rpy':'init offset = -2\ninit python:\n    gui.init(640, 360)\ndefine gui.text_color = "#ffffff"\n','effects.rpy':'init python:\n    class ParticleBurst(object):\n        pass\nscreen tear(number, offtime, ontime, minimum, maximum):\n    text "Fixture effect"\n','transforms.rpy':'define dissolve_scene_full = Dissolve(0.01)\n'}),
+    'Original/game/scripts.rpa':fixtureRpa({'options.rpy':options(originalTitle),'script.rpy':script,'gui.rpy':'init offset = -2\ninit python:\n    gui.init(640, 360)\ndefine gui.text_color = "#ffffff"\n','effects.rpy':"init python:\n    def screenshot_srf():\n        return renpy.display.draw.screenshot(None, False)\n    class ParticleBurst(object):\n        pass\n    class TearProbe(renpy.Displayable):\n        def __init__(self):\n            super(TearProbe, self).__init__()\n            self.capture = screenshot_srf()\n            assert self.capture.get_width() >= 8 and self.capture.get_height() >= 8\n            self.piece = self.capture.subsurface((0, 0, 8, 8))\n        def render(self, width, height, st, at):\n            result = renpy.Render(8, 8)\n            result.blit(self.piece, (0, 0))\n            return result\nscreen tear(number, offtime, ontime, minimum, maximum):\n    add TearProbe()\n",'transforms.rpy':'define dissolve_scene_full = Dissolve(0.01)\n','glitchtext.rpy':"init python:\n    def glitchtext(length):\n        return u\"\\u2605\" * length\n"}),
   })
   const original=await waitConversion(await api('/api/imports','POST',{source:{kind:'archive',path:originalPath}}),originalTitle)
   // Reproduce the style restore performed by the engine's _after_load.
@@ -271,7 +271,7 @@ async function verifyConversions() {
   const effectsPath=await uploadConversionZip('conversion-effects.zip',{
     'Effects/game/options.rpy':options(effectsTitle),
     'Effects/game/script.rpy':script.replace('    "Conversion fixture."','    call ch00'),
-    'Effects/game/script-ch00.rpy':'label ch00:\n    with dissolve_scene_full\n    show screen tear(20, 0.1, 0.1, 0, 40)\n    $ effects_ready = ParticleBurst() is not None\n    "Effects fixture."\n    return\n',
+    'Effects/game/script-ch00.rpy':'label ch00:\n    scene expression Solid("#663399")\n    with dissolve_scene_full\n    pause 0.1\n    show screen tear(20, 0.1, 0.1, 0, 40)\n    pause 0.1\n    hide screen tear\n    $ gtext = glitchtext(12)\n    $ effects_ready = ParticleBurst() is not None and len(gtext) == 12\n    "Effects fixture [gtext]."\n    return\n',
   })
   const effects=await waitConversion(await api('/api/imports','POST',{source:{kind:'archive',path:effectsPath},conversion}),effectsTitle)
   const effectsPage=await open(effects,true)
@@ -281,12 +281,14 @@ async function verifyConversions() {
     if(effectsReady) break
     await sleep(500)
   }
-  assert.equal(effectsReady,true,'Inherited effects must execute in the story')
+  if(!effectsReady) console.error('Effects fixture logs:',await effectsPage.evaluate(()=>['/traceback.txt','/game/traceback.txt','/log.txt','/game/log.txt','/errors.txt'].map(p=>{try{return p+'\n'+FS.readFile(p,{encoding:'utf8'}).slice(-6000)}catch{return ''}}).filter(Boolean).join('\n')))
+  assert.equal(effectsReady,true,'Inherited effects must capture and render a surface and generate glitch text in the story')
+  assert.equal(await effectsPage.evaluate(()=>window.__renplayRuntime.flush(10000)),true)
   await effectsPage.context().close()
   const modernPath=await uploadConversionZip('conversion-modern.zip',{
     'Modern/game/options.rpy':options(modernTitle)+'define config.save = False\n',
     'Modern/game/script.rpy':script.replace('label start:\n','label start:\n    $ modern_story_ready = core_probe_ready and not config.save\n'),
-    'Modern/game/definitions/py/core_ren.py':"\"\"\"renpy\ninit -98 python:\n\"\"\"\nimport subprocess\n\ndef get_process_list():\n    return subprocess.run([\"ps\", \"-eo\", \"pid,comm\"], capture_output=True, text=True).stdout\n\ndef other():\n    return subprocess.run([\"ps\", \"-eo\", \"pid,comm\"], capture_output=True, text=True).stdout\n\nassert get_process_list().splitlines() == [\"PID COMMAND\"]\ntry:\n    other()\nexcept OSError:\n    pass\nelse:\n    raise AssertionError(\"Unexpected process listing outside supported helper\")\ncore_probe_ready = True\n",
+    'Modern/game/definitions/py/core_ren.py':"\"\"\"renpy\ninit -98 python:\n\"\"\"\nimport subprocess\n\ndef get_process_list():\n    return set(subprocess.run(\"ps -eo comm=\", check=False, shell=True, capture_output=True, text=True).stdout.splitlines())\n\ndef get_user_account_name(command=\"id -un\"):\n    if get_process_list():\n        raise AssertionError(\"Browser must not expose host processes\")\n    return subprocess.run(command, check=False, shell=True, capture_output=True, text=True).stdout.strip() or None\n\ndef other():\n    return subprocess.run(\"id -un\", shell=True, capture_output=True, text=True).stdout\n\nassert get_user_account_name() is None\nassert get_user_account_name(\"whoami\") is None\ntry:\n    other()\nexcept OSError:\n    pass\nelse:\n    raise AssertionError(\"Unexpected identity query outside supported helper\")\ncore_probe_ready = True\n",
     'Modern/game/splash.rpy':archiveCheck+"init -99 python:\n    import subprocess\n    result = subprocess.run([\"ps\", \"-A\", \"-o\", \"command\"], capture_output=True, text=True)\n    assert result.returncode == 0 and result.stdout.splitlines() == [\"COMMAND\"]\n    assert subprocess.check_output(\"ps -A --format cmd\", shell=True) == b\"CMD\\n\"\n    try:\n        subprocess.run([\"omniplay-nonexistent-program\"], capture_output=True)\n    except OSError:\n        pass\n    else:\n        raise AssertionError(\"Unexpected subprocess success\")\n",
     'Modern/renpy/vc_version.py':"version = '8.5.3'\n",
     'Modern/lib/py3-windows-x86_64/python3.dll':'version marker',
