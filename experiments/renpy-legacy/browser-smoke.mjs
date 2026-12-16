@@ -241,7 +241,7 @@ async function verifyConversions() {
     'MAS/game/options.rpy':options(masTitle).replace('define config.save_directory = "OmniPlay-Conversion-Shared"\n',''),
     'MAS/game/0config.rpy':'init -1200 python:\n    renpy.config.save_directory = "Monika After Story"\n',
     'MAS/game/screens.rpy':'init offset = -1\ninit python:\n    assert gui.text_color == "#ffffff"\nstyle default:\n    color gui.text_color\n',
-    'MAS/game/script.rpy':script,
+    'MAS/game/script.rpy':script.replace('label start:\n','label start:\n    $ assert_gui_ready = gui.text_color == "#ffffff"\n'),
     'MAS/game/splash.rpy':archiveCheck.replace('("audio", "images", "fonts")','("audio", "images", "fonts", "scripts")'),
     ...Object.fromEntries(['0imports','definitions','script-ch30','zz_dockingstation'].map(n=>['MAS/game/'+n+'.rpy','init: pass\n'])),
   })
@@ -251,6 +251,20 @@ async function verifyConversions() {
   const masPage=await open(mas,true)
   assert.equal(await execute(masPage,'result = all(n in config.archives for n in ("audio", "images", "fonts", "scripts"))'),true)
   assert.equal(await execute(masPage,'result = renpy.loadable("gui.rpy")'),true,'Inherited GUI script must be present in the browser')
+  // The bridge is available while Ren'Py is still loading scripts. Storage
+  // readiness and loadable() do not imply that init code has finished.
+  // Require the real story label to run; an exception screen cannot pass.
+  let started=false
+  for(let i=0;i<60;i++) {
+    started=await execute(masPage,'result = getattr(renpy.store, "assert_gui_ready", False)')
+    if(started) break
+    await sleep(500)
+  }
+  if(!started) {
+    console.error('MAS GUI init diagnostics:',await execute(masPage,'result = [renpy.game.context().init_phase, renpy.game.exception_info, [(p, n.filename, n.linenumber) for p, n in renpy.game.script.initcode if hasattr(n, "filename") and ("gui.rpy" in n.filename or "screens.rpy" in n.filename)], hasattr(renpy.store.gui, "text_color")]'))
+    console.error(await masPage.evaluate(()=>['/traceback.txt','/game/traceback.txt','/log.txt','/game/log.txt','/errors.txt'].map(p=>{try{return p+'\\n'+FS.readFile(p,{encoding:'utf8'}).slice(-6000)}catch{return ''}}).filter(Boolean).join('\\n')))
+  }
+  assert.equal(started,true,'MAS fixture must enter the story after GUI initialization')
   assert.equal(await execute(masPage,'result = gui.text_color == "#ffffff"'),true)
   await masPage.context().close()
   const modernPath=await uploadConversionZip('conversion-modern.zip',{
