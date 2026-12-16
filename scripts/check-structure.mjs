@@ -71,7 +71,8 @@ const LARGER = {
 // Cover missing original visual helpers and the modern process-list caller.
 // Include runtime save-capability message diagnostics in the browser regression.
 // Cover compiled and packed effect dependencies and preserve the modern runtime capability regression.
-const TEST_LINES = 16957
+// Cover the SDL loose-file name contract and preserve archive/callback semantics.
+const TEST_LINES = 16989
 const TEST_ROOM = 100
 
 const problems = []

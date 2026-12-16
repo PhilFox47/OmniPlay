@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Restore the missing name of local game file streams on the legacy Ren'Py browser runtime without changing archive or streamed resource handling.
+
 - Correct the modern DDLC template's native-mobile splash guard on the web without overriding global platform flags or the disclaimer.
 
 - Preserve the reusable legacy DDLC visual effects library, adapt its surface capture to the newer renderer and keep desktop identity unavailable in the browser.

@@ -1,6 +1,34 @@
 // Separate from the inherited web shim: these APIs must exist before a game's
 // python early imports (for example 01blur.rpy and definitions.rpy).
 export const RUNTIME_COMPAT_PATH = '00_omniplay_compat.rpy'
+export const LEGACY_LOCAL_FILE_COMPAT = `            # Preserve the SDL stream itself, but restore the real name of
+            # loose game files on older web runtimes. Only the filesystem
+            # callback knows the provenance. Archives, custom callbacks and
+            # progressive downloads must not acquire invented writable paths.
+            import os
+            filesystem_open = loader.load_from_filesystem
+
+            def named_local_file(name):
+                stream = filesystem_open(name)
+                if (not isinstance(stream, loader.RWopsIO)
+                        or getattr(stream, "name", None) is not None
+                        or name in loader.remote_files):
+                    return stream
+                try:
+                    path = loader.transfn(name)
+                    root = os.path.realpath(renpy.config.gamedir)
+                    resolved = os.path.realpath(path)
+                    if resolved.startswith(root.rstrip(os.sep) + os.sep) and os.path.isfile(resolved):
+                        stream.name = path
+                except (AttributeError, IOError, OSError, TypeError, ValueError):
+                    # An unsupported stream must keep its original behavior.
+                    pass
+                return stream
+
+            callbacks = loader.file_open_callbacks
+            if filesystem_open in callbacks:
+                callbacks[callbacks.index(filesystem_open)] = named_local_file`
+
 export const RUNTIME_COMPAT = `# OmniPlay compatibility for older Ren'Py APIs and browser-only capabilities.
 python early:
     def _omniplay_compat():
@@ -19,6 +47,8 @@ python early:
             # Python itself honors the declared encoding (including non-UTF8).
             import __builtin__
             import renpy.loader as loader
+${LEGACY_LOCAL_FILE_COMPAT}
+
             original_compile = getattr(loader, "compile", __builtin__.compile)
 
             def compile_module(source, filename, mode, *args, **kwargs):

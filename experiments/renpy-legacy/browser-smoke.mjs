@@ -193,8 +193,9 @@ async function verifyConversions() {
   const original=await waitConversion(await api('/api/imports','POST',{source:{kind:'archive',path:originalPath}}),originalTitle)
   // Reproduce the style restore performed by the engine's _after_load.
   const aliasScript='style window is default\nstyle compat_window is window\n'
+  const firstRunProbe='default first_boot_probe = False\nlabel splashscreen:\n    python:\n        import os\n        marker = os.path.join(config.gamedir, "firstrun")\n        if not os.path.isfile(marker):\n            with open(marker, "wb") as f:\n                f.write(b"1")\n            with renpy.file("firstrun") as f:\n                assert f.read() == b"1"\n                assert f.name == marker\n                with open(f.name, "ab") as out:\n                    pass\n            first_boot_probe = True\n    return\n'
   const classicPath=await uploadConversionZip('conversion-classic.zip',{
-    'Classic/scripts.rpa':fixtureRpa({'options.rpy':options(classicTitle),'script.rpy':script,'splash.rpy':archiveCheck,'styles.rpy':aliasScript,'images/proof.txt':'classic override'}),
+    'Classic/scripts.rpa':fixtureRpa({'options.rpy':options(classicTitle),'script.rpy':script,'splash.rpy':archiveCheck+firstRunProbe,'styles.rpy':aliasScript,'images/proof.txt':'classic override'}),
   })
   const conversion={kind:'ddlc',baseArchive:originalPath,strategy:'auto'}
   const classic=await waitConversion(await api('/api/imports','POST',{source:{kind:'archive',path:classicPath},conversion}),classicTitle)
@@ -202,6 +203,8 @@ async function verifyConversions() {
   assert.equal(classic.source.conversion.strategy,'overlay')
   assert.notEqual(classic.id,original.id)
   const legacy=await open(classic,true)
+  for(let i=0;i<60 && !(await execute(legacy,'result = first_boot_probe'));i++) await sleep(500)
+  assert.equal(await execute(legacy,'result = first_boot_probe'),true,'Fresh conversion must complete its first-run file path before restarting')
   assert.equal(await execute(legacy,'result = renpy.file("images/proof.txt").read().decode("ascii")'),'classic override')
   assert.equal(await execute(legacy,'result = renpy.file("fonts/base.txt").read().decode("ascii")'),'base font')
   assert.equal(await execute(legacy,'renpy.take_screenshot()\nrenpy.save("conversion-proof")\nresult = renpy.can_load("conversion-proof")'),true)
@@ -337,6 +340,7 @@ async function verifyConversions() {
   const rebuilt=await waitConversion(await api('/api/games/'+classic.id+'/reinstall','POST',{}),classicTitle)
   assert.equal(rebuilt.id,classic.id)
   const reopened=await open(rebuilt,true)
+  assert.equal(await execute(reopened,'import os\nresult = open(os.path.join(config.gamedir, "firstrun"), "rb").read() == b"1"'),true)
   assert.equal(await execute(reopened,'result = renpy.can_load("conversion-proof")'),true)
   await reopened.context().close()
   assert.equal((await api('/api/games/'+original.id)).game.playUrl,original.playUrl)

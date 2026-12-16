@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { WEB_COMPAT } from '../pipeline/webcompat.js'
+import { LEGACY_LOCAL_FILE_COMPAT } from '../pipeline/runtime-compat.js'
 
 // Runs Renplay's `python early` block the way the engine does, with a Python in which
 // `sys.platform` is emscripten and a urllib3 shaped like the one Ren'Py 8.5 bundles.
@@ -57,4 +58,38 @@ describe('web compatibility script', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+})
+
+// Exercise the exact injected Python with real local paths and fake SDL streams.
+it('names only loose game streams without replacing them or changing loader precedence', () => {
+  const script = [
+    'import io, os, tempfile, textwrap, types',
+    'with tempfile.TemporaryDirectory() as root:',
+    '    game = os.path.join(root, "game")',
+    '    os.mkdir(game)',
+    '    for path in (os.path.join(game, "marker"), os.path.join(root, "outside")):',
+    '        with open(path, "wb") as f: f.write(b"1")',
+    '    class RWopsIO(io.BytesIO): pass',
+    '    streams = {n: RWopsIO(b"1") for n in ("marker", "remote", "outside", "missing", "named")}',
+    '    streams["named"].name = "already named"',
+    '    def fs(n): return streams.get(n)',
+    '    def transfn(n): return os.path.join(root, "outside") if n == "outside" else os.path.join(game, n)',
+    '    def custom(n): return None',
+    '    def archive(n): return RWopsIO(b"archive")',
+    '    loader = types.SimpleNamespace(RWopsIO=RWopsIO, load_from_filesystem=fs, transfn=transfn, remote_files={"remote": {}}, file_open_callbacks=[custom, fs, archive])',
+    '    renpy = types.SimpleNamespace(config=types.SimpleNamespace(gamedir=game))',
+    '    exec(textwrap.dedent(' + JSON.stringify(LEGACY_LOCAL_FILE_COMPAT) + '), {"loader": loader, "renpy": renpy})',
+    '    before, adapted, after = loader.file_open_callbacks',
+    '    assert before is custom and after is archive',
+    '    assert adapted("marker") is streams["marker"]',
+    '    with adapted("marker") as f:',
+    '        assert f.name == os.path.join(game, "marker") and f.read() == b"1"',
+    '        with open(f.name, "ab") as out: out.write(b"2")',
+    '    assert open(os.path.join(game, "marker"), "rb").read() == b"12"',
+    '    assert adapted("named").name == "already named"',
+    '    assert adapted("unknown") is None',
+    '    assert all(not hasattr(adapted(n), "name") for n in ("outside", "missing", "remote"))',
+    '    assert not hasattr(after("archive"), "name")',
+  ].join('\n')
+  expect(() => execFileSync('python3', ['-I', '-c', script])).not.toThrow()
 })
