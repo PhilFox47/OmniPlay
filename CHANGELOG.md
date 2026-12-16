@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Fix legacy browser imports of encoding-declared Python modules by retrying the specific Unicode coding error with original bytes. Disable native Discord Rich Presence IPC for the known bundled library without emulating system calls.
+
 - Restore independent named styles when legacy games alias them at runtime, avoiding recursive parent chains during a language rebuild after loading.
 
 - Respect an explicit Ren’Py save-disabled configuration in the player while keeping persistent data synchronization and existing save slots intact.

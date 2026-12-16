@@ -13,6 +13,50 @@ python early:
             import renpy.substitutions as substitutions
             import string
 
+            # Ren'Py's module importer decodes source before compiling it.
+            # CPython 2 rejects a coding cookie in an already decoded string.
+            # Retry only that specific error with the original file bytes so
+            # Python itself honors the declared encoding (including non-UTF8).
+            import __builtin__
+            import renpy.loader as loader
+            original_compile = getattr(loader, "compile", __builtin__.compile)
+
+            def compile_module(source, filename, mode, *args, **kwargs):
+                try:
+                    return original_compile(source, filename, mode, *args, **kwargs)
+                except SyntaxError as error:
+                    if (mode != "exec" or not isinstance(source, unicode)
+                            or not filename.endswith(".py")
+                            or error.msg != "encoding declaration in Unicode string"):
+                        raise
+                    stream = loader.load(filename)
+                    try:
+                        raw = stream.read()
+                    finally:
+                        stream.close()
+                    code = original_compile(raw, filename, mode, *args, **kwargs)
+                    print("[OmniPlay] Compiled declared-encoding module: %s" % filename)
+                    return code
+
+            loader.compile = compile_module
+
+            # Desktop Rich Presence uses native Discord IPC. Provide the public
+            # lifecycle API of the bundled discord_rpc.py library in its offline
+            # state, without importing the native transport or simulating fcntl.
+            if ("discord_rpc" not in sys.modules
+                    and loader.loadable("python-packages/discord_rpc/__init__.py")
+                    and loader.loadable("python-packages/discord_rpc/connection/ipc.py")):
+                import types
+                rpc = types.ModuleType("discord_rpc")
+                rpc.__doc__ = "Desktop Discord Rich Presence is unavailable in the browser."
+                def offline_rpc(*args, **kwargs):
+                    return None
+                for name in ("initialize", "shutdown", "run_callbacks",
+                             "update_connection", "update_presence", "clear_presence", "respond", "register_game"):
+                    setattr(rpc, name, offline_rpc)
+                sys.modules["discord_rpc"] = rpc
+                print("[OmniPlay] Desktop Discord Rich Presence disabled in browser.")
+
             # Ren'Py 7.6 moved transform rendering into RenderTransform.
             # Do not call Transform.render: games may have replaced that method.
             if not hasattr(accelerator, "transform_render") and hasattr(accelerator, "RenderTransform"):

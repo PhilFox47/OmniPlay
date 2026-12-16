@@ -11,3 +11,7 @@ A new early script is added during PC project assembly. Reinstall an existing ga
 - Known open items: verify Blue Skies native in-game load with its existing saves. I Am Monika intentionally appears to omit native saves, but its exact configuration is unverified; no save capability inference from a directory name. Full MAS compatibility remains unverified.
 
 Real mod archives are not redistributed or used in CI. The tests reproduce the observed API patterns with synthetic fixtures.
+
+- Legacy Python module imports retry the exact Unicode coding-declaration error using original archive bytes, preserving the declared source encoding. All other syntax errors still propagate.
+- The bundled `discord_rpc` package with its native `connection/ipc.py` transport is exposed as an offline Rich Presence lifecycle API on Python 2 web builds. No Discord connection, no native IPC, and no global `fcntl` emulation. Real releases may use additional unsupported RPC features.
+- The legacy browser fixture exercises UTF-8 and Latin-1 coding declarations and offline Discord lifecycle calls. Blue Skies native in-game loading and Interaction save/resume have now passed user testing.

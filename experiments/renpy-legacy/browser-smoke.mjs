@@ -217,7 +217,12 @@ async function verifyConversions() {
   const loosePath=await uploadConversionZip('conversion-loose.zip',{
     'Loose/game/options.rpy':options(looseTitle),
     'Loose/game/script.rpy':script.replace('    "Conversion fixture."','    show compat_blur\n    "Conversion fixture [legacy_probe]."'),
-    'Loose/game/splash.rpy':archiveCheck,
+    'Loose/game/splash.rpy':archiveCheck+"init -98 python:\n    import encoded_utf8_probe\n    import encoded_latin1_probe\n    import discord_rpc\n    import sys\n    assert encoded_utf8_probe.value == u\"Gr\\u00fc\\u00dfe\"\n    assert encoded_latin1_probe.value == u\"caf\\u00e9\"\n    assert discord_rpc.initialize(\"fixture\") is None\n    assert discord_rpc.update_presence(state=\"fixture\") is None\n    assert discord_rpc.run_callbacks() is None\n    assert discord_rpc.shutdown() is None\n    assert \"discord_rpc.connection.ipc\" not in sys.modules\n    assert \"fcntl\" not in sys.modules\n",
+    'Loose/game/python-packages/encoded_utf8_probe.py':"# coding: utf-8\nvalue = u\"Grüße\"\n",
+    'Loose/game/python-packages/encoded_latin1_probe.py':Buffer.from("#!/usr/bin/env python\n# -*- coding: latin-1 -*-\nvalue = u\"café\"\n",'latin1'),
+    'Loose/game/python-packages/discord_rpc/__init__.py':'from .connection import ipc\n',
+    'Loose/game/python-packages/discord_rpc/connection/__init__.py':'',
+    'Loose/game/python-packages/discord_rpc/connection/ipc.py':'import fcntl\nraise AssertionError("Desktop IPC should not run in a browser")\n',
     'Loose/game/01blur.rpy':"python early:\n    from renpy.display.accelerator import transform_render\n    class TestFormatter(renpy.substitutions.Formatter):\n        def get_field(self, name, args, scope):\n            if name == \"legacy_probe\":\n                return 42, name\n            return super(TestFormatter, self).get_field(name, args, scope)\n    renpy.substitutions.formatter = TestFormatter()\ninit python:\n    def compat_render(self, width, height, st, at):\n        return transform_render(self, width, height, st, at)\n    renpy.display.transform.Transform.render = compat_render\nimage compat_blur = Transform(Solid(\"#ff0000\", xysize=(64, 64)), blur=3)\n",
     'Loose/game/definitions.rpy':'python early:\n    import singleton\n    instance = singleton.SingleInstance()\n    assert not instance.initialized\n',
   })
