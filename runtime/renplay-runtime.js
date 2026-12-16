@@ -44,9 +44,9 @@
     if (imageStreamingInstalled || signedOut || typeof AbortController !== 'function') return
     exec(renpyAssetPrediction, 10000).then(function (ok) {
       imageStreamingInstalled = !!ok
-      if (ok) log('smart image streaming ready', imageStreaming.snapshot())
-    }).catch(function () {
-      if (tries > 1) setTimeout(function () { installImageStreaming(tries - 1) }, 1000)
+      log(ok ? 'smart image streaming ready' : 'smart image streaming unavailable', imageStreaming.snapshot())
+    }).catch(function (error) {
+      if (tries > 1) setTimeout(function () { installImageStreaming(tries - 1) }, 1000); else log('smart image streaming failed', error && error.message)
     })
   }
 

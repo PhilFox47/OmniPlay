@@ -71,7 +71,7 @@ async function fixture(major, switchable = false) {
 async function execute(page, code) {
   return page.evaluate(code=>Promise.race([window.renpy_exec(code),new Promise((_,reject)=>setTimeout(()=>reject(Error('Python bridge timeout')),60000))]),code)
 }
-async function open(game, switchable = false) {
+async function open(game, switchable = false, verifyStreaming = false) {
   const page=await browser.newPage()
   const diagnostics=[]
   const record=message=>{ diagnostics.push(message.slice(0,2000)); if(diagnostics.length>80) diagnostics.shift() }
@@ -83,6 +83,7 @@ async function open(game, switchable = false) {
   if(switchable) {
     try {
       assert.equal(await execute(page,'import sys\nresult = sys.version_info[0]'),game.engine.startsWith('7.')?2:3)
+      if (!verifyStreaming) return page
       await page.waitForFunction(()=>window.__renplayRuntime.assets().installed,{},{timeout:20000})
       assert.equal(await execute(page,'result = renpy.loader.remote_files.get("images/streaming-proof.png", {}).get("type")'), 'image')
       assert.equal(await page.evaluate(()=>window.__renplayAssetStreaming.warm('images/streaming-proof.png')),1)
@@ -436,27 +437,27 @@ try {
       }
       throw Error('Runtime reinstall did not complete: '+engine)
     }
-    const legacy=await open(original,true)
+    const legacy=await open(original,true,true)
     await changeProject(legacy,127)
     assert.equal(await execute(legacy,'renpy.take_screenshot()\nrenpy.save("legacy-proof")\nresult = renpy.can_load("legacy-proof")'),true)
     assert.equal(await legacy.evaluate(()=>window.__renplayRuntime.flush(10000)),true)
     await legacy.context().close()
-    const legacyAgain=await open(original,true)
+    const legacyAgain=await open(original,true,true)
     await verifyChangedProject(legacyAgain,127)
     assert.equal(await execute(legacyAgain,'result = renpy.can_load("legacy-proof")'),true)
     await legacyAgain.context().close()
     const modernGame=await reinstall('8.5.3')
-    const modern=await open(modernGame,true)
+    const modern=await open(modernGame,true,true)
     await changeProject(modern,255)
     assert.equal(await execute(modern,'result = renpy.can_load("legacy-proof")'),false)
     assert.equal(await execute(modern,'renpy.take_screenshot()\nrenpy.save("modern-proof")\nresult = renpy.can_load("modern-proof")'),true)
     assert.equal(await modern.evaluate(()=>window.__renplayRuntime.flush(10000)),true)
     await modern.context().close()
-    const modernAgain=await open(modernGame,true)
+    const modernAgain=await open(modernGame,true,true)
     await verifyChangedProject(modernAgain,255)
     assert.equal(await execute(modernAgain,'result = renpy.can_load("modern-proof")'),true)
     await modernAgain.context().close()
-    const returned=await open(await reinstall('7.8.7'),true)
+    const returned=await open(await reinstall('7.8.7'),true,true)
     await verifyChangedProject(returned,127)
     assert.equal(await execute(returned,'result = renpy.can_load("legacy-proof") and not renpy.can_load("modern-proof")'),true)
     assert.equal(await returned.evaluate(()=>window.__renplayRuntime.loadSlot('legacy-proof')),true)

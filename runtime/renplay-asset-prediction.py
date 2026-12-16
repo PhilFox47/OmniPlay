@@ -12,7 +12,8 @@ def _omniplay_install_asset_prediction():
     from renpy import loader, webloader
     from renpy.display import im, predict
 
-    if not renpy.emscripten or os.path.abspath(renpy.config.gamedir) != "/game":
+    # Ren'Py 8 uses //game; POSIX abspath preserves a double leading slash.
+    if not renpy.emscripten or os.path.abspath(renpy.config.gamedir).lstrip("/") != "game":
         return False
 
     cache = im.cache

@@ -24,10 +24,19 @@ export function readRuntimes(): Runtimes {
   const player = read('renplay-player.js')
   const wrap = (own: string) =>
     `;(function () {\n'use strict'\n// A page that loads the runtime twice keeps the first.\nif (window.__renplayPlayer) return\nwindow.__renplayPlayer = true\n${player}\n${own}\n})()\n`
+  // The Ren'Py bridge evaluates in the game store, which replaces built-in
+  // container types with rollback-aware versions. Engine hooks need native Python.
+  const prediction = [
+    'import types as _omniplay_types, sys as _omniplay_sys',
+    '_omniplay_prediction = _omniplay_types.ModuleType(b"_omniplay_asset_prediction_runtime" if _omniplay_sys.version_info[0] == 2 else "_omniplay_asset_prediction_runtime")',
+    `eval(compile(${JSON.stringify(read('renplay-asset-prediction.py'))}, "<omniplay-asset-prediction>", "exec"), _omniplay_prediction.__dict__)`,
+    'result = _omniplay_prediction.result',
+    'del _omniplay_prediction, _omniplay_types, _omniplay_sys',
+  ].join('\n')
   const renpy = wrap(
     read('renplay-legacy-errors.js') + '\n' + read('renplay-project-files.js') + '\n' +
     read('renplay-frame-pacing.js') + '\n' + read('renplay-asset-streaming.js') + '\nvar renpyAssetPrediction = ' +
-    JSON.stringify(read('renplay-asset-prediction.py')) + '\n' + read('renplay-runtime.js'),
+    JSON.stringify(prediction) + '\n' + read('renplay-runtime.js'),
   )
   // Inside a script tag: a closing tag in the text would end it.
   const html = `${read('vendor/fake-indexeddb.js')}\n;\n${wrap(read('renplay-html.js'))}`.replace(/<\/script/gi, '<\\/script')

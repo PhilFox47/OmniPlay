@@ -204,5 +204,5 @@ it('installs the compatible Python adapter after the first frame without rebuild
   page.window.presplashEnd()
   await vi.waitFor(() => expect(page.runtime.assets().installed).toBe(true))
   expect(page.window.renpy_exec.mock.calls.some(([code]: [string]) =>
-    code.includes('__renplayAssetStreaming') && code.includes('loader.file_open_callbacks'))).toBe(true)
+    code.includes('__renplayAssetStreaming') && code.includes('loader.file_open_callbacks') && code.includes('_omniplay_prediction.__dict__'))).toBe(true)
 })
