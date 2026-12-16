@@ -70,6 +70,7 @@ describe('assemble', () => {
         '_placeholders/images/bg copy.png',
         'characters/sample.chr',
         '_placeholders/images/bg.png',
+        'game/00_omniplay_compat.rpy',
         'game/gui/button.png',
         'game/images/menu.png',
         'game/renplay_web.rpy',
@@ -83,6 +84,8 @@ describe('assemble', () => {
     expect((await readAll(await src.entries.find(e => e.path === 'characters/sample.chr')!.open())).toString()).toBe('original')
     const compat = (await readAll(await src.entries.find((e) => e.path === 'game/renplay_web.rpy')!.open())).toString()
     expect(compat).toMatch(/^python early:$/m)
+    const early = (await readAll(await src.entries.find(e => e.path === 'game/00_omniplay_compat.rpy')!.open())).toString()
+    expect(early).toMatch(/^python early:$/m)
     const list = (await readAll(await src.entries.find((e) => e.path === 'game/renpyweb_remote_files.txt')!.open())).toString()
     expect(list).toBe('audio/theme.ogg\nmusic -\nimages/bg copy.png\nimage 1280,720\nimages/bg.png\nimage 1280,720\nmovies/intro.webm\nvideo -\n')
     expect((await readAll(await src.entries.find((e) => e.path === 'game/gui/button.png')!.open())).equals(png)).toBe(true)

@@ -64,7 +64,8 @@ const LARGER = {
 // Total conversion archive composition, dependency guards and private MultiPersistent coverage.
 // Loose legacy DDLC Python helper inheritance and mod override regression.
 // Valid empty RPA index regression for DDLC archive-name compatibility.
-const TEST_LINES = 16899
+// Early compatibility script is present in the assembled game ZIP.
+const TEST_LINES = 16902
 const TEST_ROOM = 100
 
 const problems = []
