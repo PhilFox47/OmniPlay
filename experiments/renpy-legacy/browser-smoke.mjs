@@ -243,7 +243,7 @@ async function verifyConversions() {
     'MAS/game/screens.rpy':'init offset = -1\ninit python:\n    assert gui.text_color == "#ffffff"\nstyle default:\n    color gui.text_color\n',
     'MAS/game/script.rpy':script.replace('label start:\n','label start:\n    $ assert_gui_ready = gui.text_color == "#ffffff"\n'),
     'MAS/game/splash.rpy':archiveCheck.replace('("audio", "images", "fonts")','("audio", "images", "fonts", "scripts")'),
-    ...Object.fromEntries(['0imports','definitions','script-ch30','zz_dockingstation'].map(n=>['MAS/game/'+n+'.rpy','init: pass\n'])),
+    ...Object.fromEntries(['0imports','definitions','script-ch30','zz_dockingstation'].map(n=>['MAS/game/'+n+'.rpy','init:\n    pass\n'])),
   })
   const mas=await waitConversion(await api('/api/imports','POST',{source:{kind:'archive',path:masPath},conversion}),masTitle)
   assert.equal(mas.source.conversion.strategy,'assets')
