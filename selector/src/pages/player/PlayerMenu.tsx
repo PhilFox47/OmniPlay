@@ -76,6 +76,7 @@ export function PlayerMenu({
   insets,
   renpy,
   ready,
+  saveEnabled,
   saveCount,
   savedAs,
   saving,
@@ -108,6 +109,7 @@ export function PlayerMenu({
   insets: { top: number; right: number; bottom: number; left: number }
   renpy: boolean
   ready: boolean
+  saveEnabled: boolean
   /** The saves list's length, shown on the Saves row. */
   saveCount: number | null
   /** The name Save now just saved under, for three seconds. */
@@ -195,7 +197,8 @@ export function PlayerMenu({
                   )
                 )}
               </button>
-              {renpy && ready && (
+              {renpy && ready && !saveEnabled && <p className="pm-note">This game disables save slots.</p>}
+              {renpy && ready && saveEnabled && (
                 <button type="button" className="pm-row" onClick={onSaveNow} aria-disabled={saving} data-save-now>
                   <Save />
                   {saving ? 'Saving' : 'Save now'}
@@ -207,7 +210,7 @@ export function PlayerMenu({
                   )}
                 </button>
               )}
-              {renpy && ready && naming && (
+              {renpy && ready && saveEnabled && naming && (
                 <NameIt
                   onName={naming.onName}
                   onOpen={naming.onOpen}
@@ -293,7 +296,7 @@ export function PlayerMenu({
             )}
             {game.family === 'artemis' && <p className="small muted">Save inside the game before exiting.</p>}
             <Pill variant="p" className="pm-exit" onClick={onExit}>
-              {game.family === 'artemis' ? 'Sync saves and exit' : 'Save and exit'}
+              {game.family === 'artemis' ? 'Sync saves and exit' : renpy && !saveEnabled ? 'Sync and exit' : 'Save and exit'}
             </Pill>
             {!pad && keys && (
               <p className="pm-keys">

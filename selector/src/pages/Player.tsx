@@ -69,6 +69,7 @@ export default function Player() {
   const stageRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<HTMLIFrameElement>(null)
   const [ready, setReady] = useState(false)
+  const [saveEnabled, setSaveEnabled] = useState(true)
   const [slow, setSlow] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -159,7 +160,7 @@ export default function Player() {
           setProgress({ done: d.done, total: d.total })
           break
         case 'renplay:ready':
-          setReady(true)
+          setReady(true); setSaveEnabled(true)
           liveFiles.setAvailable(d.projectFiles === true)
           void api(`/api/games/${gameId}/played`, { method: 'POST', headers: userHeader(userId) }).then(() => qc.invalidateQueries({ queryKey: ['games'] })).catch(() => {})
           if (resume && !resumed.current) {
@@ -187,6 +188,7 @@ export default function Player() {
           toast('Activate isolated saves in Save profiles to keep this game’s personal files across sessions.', 'info')
           break
         case 'renplay:info':
+          if (typeof d.saveEnabled === 'boolean') setSaveEnabled(d.saveEnabled)
           if (Array.isArray(d.screen) && d.screen[0]) setScreenSize([d.screen[0], d.screen[1]])
           break
         case 'renplay:fullscreen':
@@ -260,7 +262,6 @@ export default function Player() {
     const t = window.setTimeout(() => setSlow(true), 90_000)
     return () => clearTimeout(t)
   }, [ready])
-
   const closeMenu = useCallback(() => {
     setMenu(null)
     send({ type: 'renplay:focus' })
@@ -322,13 +323,11 @@ export default function Player() {
     if (to === 'back' && window.history.state?.idx > 0) goBack()
     else navigate(`/game/${gameId}${to === 'saves' ? '#saves' : ''}`)
   }, [navigate, qc, gameId, saveAndFlush, goBack])
-
   // Defaults that arrive after the game was ready still reach it.
   useEffect(() => {
     if (ready && !sandboxed && defaults.data) send({ type: 'renplay:options', defaults: defaults.data })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, sandboxed, defaults.data])
-
   // Renplay's keys on the player page: ` opens and closes the menu, \ the guide. In the game they come as messages.
   const busy = useRef(false)
   busy.current = exiting || unsent !== null || signedOut
@@ -455,7 +454,7 @@ export default function Player() {
       {exiting && (
         <div className="absolute inset-0 z-50 flex animate-fade-in flex-col items-center justify-center gap-3 bg-[rgba(0,0,0,0.7)] backdrop-blur-sm">
           <Loader2 className="size-6 animate-spin text-(color:--pink-3)" />
-          <p className="text-sm text-(color:--fg-2)">Saving your progress</p>
+          <p className="text-sm text-(color:--fg-2)">{saveEnabled ? 'Saving your progress' : 'Syncing your game data'}</p>
         </div>
       )}
 
@@ -532,6 +531,7 @@ export default function Player() {
           insets={insets}
           renpy={!sandboxed}
           ready={ready}
+          saveEnabled={saveEnabled}
           saveCount={saves.data ? saves.data.slots.filter((x) => x.kind !== 'internal' && x.valid).length : null}
           savedAs={saving.savedAs}
           saving={saving.savingNow}

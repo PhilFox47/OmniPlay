@@ -6,6 +6,7 @@ A new early script is added during PC project assembly. Reinstall an existing ga
 - Ren'Py 7.8: restore the old Formatter interface using the current parser and conversion rules; custom formatter subclasses can opt into legacy interpolation. Ordinary games retain the default interpolation path.
 - Ren'Py 8: known process-list commands from splash scripts return an empty listing (with the expected header and text/bytes type). No host process access. Other commands still fail. The exact Interaction release script has not been inspected.
 - Browser smoke fixtures exercise early imports, a rendered blur scene, custom field substitution, process-list results and refusal of unknown commands.
-- Known open items: Blue Skies in-game load requires its traceback. I Am Monika intentionally appears to omit native saves; no save capability inference from a directory name and no global changes to save handling. Full MAS compatibility remains unverified.
+- Respect an explicit config.save = False: skip OmniPlay-created quick saves and autosaves, show the game's disabled-save capability in the player menu, and continue synchronizing existing persistent data and personal project files. Existing slots are retained. The browser test exercises a game that disables saves.
+- Known open items: Blue Skies in-game load requires its traceback. I Am Monika intentionally appears to omit native saves, but its exact configuration is unverified; no save capability inference from a directory name. Full MAS compatibility remains unverified.
 
 Real mod archives are not redistributed or used in CI. The tests reproduce the observed API patterns with synthetic fixtures.

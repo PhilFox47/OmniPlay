@@ -224,7 +224,7 @@ async function verifyConversions() {
   assert.equal(await execute(loosePage,'result = "scripts" not in config.archives and all(n in config.archives for n in ("audio", "images", "fonts"))'),true)
   await loosePage.context().close()
   const modernPath=await uploadConversionZip('conversion-modern.zip',{
-    'Modern/game/options.rpy':options(modernTitle),
+    'Modern/game/options.rpy':options(modernTitle)+'define config.save = False\n',
     'Modern/game/script.rpy':script,
     'Modern/game/splash.rpy':archiveCheck+"init -99 python:\n    import subprocess\n    result = subprocess.run([\"ps\", \"-A\", \"-o\", \"command\"], capture_output=True, text=True)\n    assert result.returncode == 0 and result.stdout.splitlines() == [\"COMMAND\"]\n    assert subprocess.check_output(\"ps -A --format cmd\", shell=True) == b\"CMD\\n\"\n    try:\n        subprocess.run([\"omniplay-nonexistent-program\"], capture_output=True)\n    except OSError:\n        pass\n    else:\n        raise AssertionError(\"Unexpected subprocess success\")\n",
     'Modern/renpy/vc_version.py':"version = '8.5.3'\n",
@@ -237,6 +237,14 @@ async function verifyConversions() {
   assert.equal(await execute(current,'result = renpy.file("images/proof.txt").read().decode("ascii")'),'original image')
   assert.equal(await execute(current,'result = renpy.can_load("conversion-proof")'),false)
   await current.context().close()
+  const noSave=await browser.newPage({viewport:{width:1280,height:800}})
+  await noSave.goto(base+'/play/'+modern.id)
+  await noSave.getByRole('button',{name:'Menu',exact:true}).waitFor({timeout:120000})
+  await noSave.getByRole('button',{name:'Menu',exact:true}).click()
+  await noSave.getByText('This game disables save slots.',{exact:true}).waitFor({timeout:20000})
+  assert.equal(await noSave.getByRole('button',{name:'Save now',exact:true}).count(),0)
+  await noSave.getByRole('button',{name:'Sync and exit',exact:true}).waitFor()
+  await noSave.context().close()
   const rebuilt=await waitConversion(await api('/api/games/'+classic.id+'/reinstall','POST',{}),classicTitle)
   assert.equal(rebuilt.id,classic.id)
   const reopened=await open(rebuilt,true)

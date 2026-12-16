@@ -1278,11 +1278,11 @@
   }
 
   function verifySaveDir() {
-    exec('result = [config.save_directory, config.screen_width, config.screen_height, config.name, config.version]', 20000)
+    exec('result = [config.save_directory, config.screen_width, config.screen_height, config.name, config.version, bool(getattr(config, "save", True))]', 20000)
       .then(function (r) {
         var sd = r && r[0]
         var screen = [r[1], r[2]]
-        post('info', { saveDir: sd, screen: screen, name: r[3], version: r[4] })
+        post('info', { saveDir: sd, screen: screen, name: r[3], version: r[4], saveEnabled: r[5] !== false })
         var screenKnown = cfg.screen && cfg.screen[0] === screen[0] && cfg.screen[1] === screen[1]
         if (!sd || (sd === state.saveDir && screenKnown)) return
         if (sd !== state.saveDir) log('save folder is', sd, '(server had', state.saveDir, ')')
@@ -1335,9 +1335,9 @@
     return exec(py, 30000).then(function (ok) { return ok === true })
   }
 
-  // Python run in the game unless it is at its main menu, where there is nothing to save. Its result is true once it ran.
+  // Run only when the game permits saving and is not at its main menu. Persistent files still sync.
   function unlessMainMenu(body) {
-    return 'result = False\nif not renpy.context()._main_menu:\n' + body.replace(/^(?=.)/gm, '    ') + '    result = True\n'
+    return 'result = False\nif getattr(config, "save", True) and not renpy.context()._main_menu:\n' + body.replace(/^(?=.)/gm, '    ') + '    result = True\n'
   }
   // Ren'Py's own quick-save slots, rotated as the game's Quick Save does, with a screenshot.
   var QUICK_SAVE = 'import renpy.loadsave as _rl\nrenpy.take_screenshot()\n_rl.cycle_saves("quick-", config.quicksave_slots)\nrenpy.save("quick-1", extra_info=save_name)\n'
