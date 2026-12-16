@@ -47,8 +47,6 @@ python early:
             # Python itself honors the declared encoding (including non-UTF8).
             import __builtin__
             import renpy.loader as loader
-${LEGACY_LOCAL_FILE_COMPAT}
-
             original_compile = getattr(loader, "compile", __builtin__.compile)
 
             def compile_module(source, filename, mode, *args, **kwargs):
@@ -69,6 +67,8 @@ ${LEGACY_LOCAL_FILE_COMPAT}
                     return code
 
             loader.compile = compile_module
+
+${LEGACY_LOCAL_FILE_COMPAT}
 
             # Desktop Rich Presence uses native Discord IPC. Provide the public
             # lifecycle API of the bundled discord_rpc.py library in its offline
