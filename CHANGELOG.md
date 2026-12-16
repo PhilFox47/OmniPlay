@@ -7,7 +7,6 @@ release notes say what).
 
 ## [Unreleased]
 
-- Refresh save-slot availability when opening the player menu and retain the reported capability across repeated ready messages.
 
 - Restore referenced original DDLC effects and transitions in legacy conversions and support the modern streaming-check process-list helper.
 

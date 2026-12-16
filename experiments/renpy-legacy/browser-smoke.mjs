@@ -285,8 +285,8 @@ async function verifyConversions() {
   await effectsPage.context().close()
   const modernPath=await uploadConversionZip('conversion-modern.zip',{
     'Modern/game/options.rpy':options(modernTitle)+'define config.save = False\n',
-    'Modern/game/script.rpy':script,
-    'Modern/game/definitions/py/core.rpy':"init -98 python:\n    ns = {}\n    exec(compile(\"import subprocess\\ndef get_process_list():\\n    return subprocess.run([\\\"ps\\\", \\\"-eo\\\", \\\"pid,comm\\\"], capture_output=True, text=True).stdout\\ndef other():\\n    return subprocess.run([\\\"ps\\\", \\\"-eo\\\", \\\"pid,comm\\\"], capture_output=True, text=True).stdout\\n\", \"game/definitions/py/core_ren.py\", \"exec\"), ns)\n    assert ns[\"get_process_list\"]().splitlines() == [\"PID COMMAND\"]\n    try:\n        ns[\"other\"]()\n    except OSError:\n        pass\n    else:\n        raise AssertionError(\"Unexpected process listing outside supported helper\")\n",
+    'Modern/game/script.rpy':script.replace('label start:\n','label start:\n    $ modern_story_ready = core_probe_ready and not config.save\n'),
+    'Modern/game/definitions/py/core_ren.py':"\"\"\"renpy\ninit -98 python:\n\"\"\"\nimport subprocess\n\ndef get_process_list():\n    return subprocess.run([\"ps\", \"-eo\", \"pid,comm\"], capture_output=True, text=True).stdout\n\ndef other():\n    return subprocess.run([\"ps\", \"-eo\", \"pid,comm\"], capture_output=True, text=True).stdout\n\nassert get_process_list().splitlines() == [\"PID COMMAND\"]\ntry:\n    other()\nexcept OSError:\n    pass\nelse:\n    raise AssertionError(\"Unexpected process listing outside supported helper\")\ncore_probe_ready = True\n",
     'Modern/game/splash.rpy':archiveCheck+"init -99 python:\n    import subprocess\n    result = subprocess.run([\"ps\", \"-A\", \"-o\", \"command\"], capture_output=True, text=True)\n    assert result.returncode == 0 and result.stdout.splitlines() == [\"COMMAND\"]\n    assert subprocess.check_output(\"ps -A --format cmd\", shell=True) == b\"CMD\\n\"\n    try:\n        subprocess.run([\"omniplay-nonexistent-program\"], capture_output=True)\n    except OSError:\n        pass\n    else:\n        raise AssertionError(\"Unexpected subprocess success\")\n",
     'Modern/renpy/vc_version.py':"version = '8.5.3'\n",
     'Modern/lib/py3-windows-x86_64/python3.dll':'version marker',
@@ -295,6 +295,17 @@ async function verifyConversions() {
   assert.equal(modern.engine,'8.5.3')
   assert.equal(modern.source.conversion.strategy,'assets')
   const current=await open(modern,true)
+  let modernStarted=false
+  for(let i=0;i<60;i++) {
+    modernStarted=await execute(current,'result = getattr(renpy.store, "modern_story_ready", False)')
+    if(modernStarted) break
+    await sleep(500)
+  }
+  if(!modernStarted) {
+    console.error('Modern init state:',await execute(current,'result = [getattr(renpy.store, "core_probe_ready", False), bool(config.save), renpy.game.exception_info, [(p, n.filename, n.linenumber) for p, n in renpy.game.script.initcode if hasattr(n, "filename") and ("core" in n.filename or "options" in n.filename or "splash" in n.filename)]]'))
+    console.error(await current.evaluate(()=>['/traceback.txt','/game/traceback.txt','/log.txt','/game/log.txt','/errors.txt'].map(p=>{try{return p+'\n'+FS.readFile(p,{encoding:'utf8'}).slice(-6000)}catch{return ''}}).filter(Boolean).join('\n')))
+  }
+  assert.equal(modernStarted,true,'Modern process detection fixture must reach its story with saves disabled')
   assert.equal(await execute(current,'result = renpy.file("images/proof.txt").read().decode("ascii")'),'original image')
   assert.equal(await execute(current,'result = renpy.can_load("conversion-proof")'),false)
   await current.context().close()

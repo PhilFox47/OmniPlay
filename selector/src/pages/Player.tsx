@@ -108,7 +108,7 @@ export default function Player() {
   // Other engines run their own JavaScript, so they play in a sandboxed frame
   // (opaque origin, no access to Renplay) and their storage comes through here.
   const sandboxed = !!game && !isRenpy(game)
-  const openMenu = () => { setMenu('top'); if (!sandboxed) send({ type: 'renplay:info-request' }) }
+  const openMenu = () => setMenu('top')
   const keys = useKeyLabels()
   const padConnected = useGamepadConnected()
   const saves = useSaves(gameId)
@@ -160,7 +160,7 @@ export default function Player() {
           setProgress({ done: d.done, total: d.total })
           break
         case 'renplay:ready':
-          setReady(true)
+          setReady(true); setSaveEnabled(true)
           liveFiles.setAvailable(d.projectFiles === true)
           void api(`/api/games/${gameId}/played`, { method: 'POST', headers: userHeader(userId) }).then(() => qc.invalidateQueries({ queryKey: ['games'] })).catch(() => {})
           if (resume && !resumed.current) {
@@ -449,7 +449,7 @@ export default function Player() {
       </div>
 
       {/* The door: the stage's art grown to the viewport while the game loads. */}
-      <Door game={game} ready={!failed && (ready || (portrait && !portraitOk))} resume={resume ? resumeName : null} progress={progress} loadPct={loadPct} failed={failed} slow={slow} sandboxed={sandboxed} muted={muted} onMute={toggleMute} fsMode={fsMode} fullscreen={fullscreen} onFullscreen={() => void toggleFullscreen()} onBack={() => (progress ? void exit() : navigate(`/game/${gameId}`))} insets={insets} onRetry={() => { setFailed(null); setReady(false); setSaveEnabled(true); setProgress(null); setAttempt((n) => n + 1) }} onShowGame={() => setReady(true)} />
+      <Door game={game} ready={!failed && (ready || (portrait && !portraitOk))} resume={resume ? resumeName : null} progress={progress} loadPct={loadPct} failed={failed} slow={slow} sandboxed={sandboxed} muted={muted} onMute={toggleMute} fsMode={fsMode} fullscreen={fullscreen} onFullscreen={() => void toggleFullscreen()} onBack={() => (progress ? void exit() : navigate(`/game/${gameId}`))} insets={insets} onRetry={() => { setFailed(null); setReady(false); setProgress(null); setAttempt((n) => n + 1) }} onShowGame={() => setReady(true)} />
 
       {exiting && (
         <div className="absolute inset-0 z-50 flex animate-fade-in flex-col items-center justify-center gap-3 bg-[rgba(0,0,0,0.7)] backdrop-blur-sm">
@@ -464,7 +464,7 @@ export default function Player() {
           <Smartphone className="mb-2 size-10 rotate-90 text-(color:--pink-3)" />
           <h2 className="h2">Turn your phone sideways</h2>
           <p className="max-w-xs text-sm text-(color:--fg-3)">{game.title} is made for a wide screen. The game loads in the meantime.</p>
-          <div className="mt-4 w-full max-w-xs"><p className="mb-3 font-mono text-xs tracking-[0.02em] text-(color:--fg-3)">{failed || (!progress ? 'Starting engine' : `Loading game ${Math.round(loadPct * 100)}%`)}</p>{failed ? <Pill onClick={() => { setFailed(null); setSaveEnabled(true); setProgress(null); setAttempt((n) => n + 1) }}>Try again</Pill> : <Bar value={loadPct} indeterminate={!progress || !progress.total} />}</div>
+          <div className="mt-4 w-full max-w-xs"><p className="mb-3 font-mono text-xs tracking-[0.02em] text-(color:--fg-3)">{failed || (!progress ? 'Starting engine' : `Loading game ${Math.round(loadPct * 100)}%`)}</p>{failed ? <Pill onClick={() => { setFailed(null); setProgress(null); setAttempt((n) => n + 1) }}>Try again</Pill> : <Bar value={loadPct} indeterminate={!progress || !progress.total} />}</div>
           <Pill variant="p" size="sm" className="mt-2" onClick={() => setPortraitOk(true)}>
             Play upright anyway
           </Pill>
