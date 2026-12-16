@@ -282,6 +282,16 @@ describe('DDLC total conversion archive composition', () => {
       expect([...scripts.omit!].sort()).toEqual(['options.rpyc','script.rpyc'])
     }
   })
+  it('inherits a loose original GUI for a MAS conversion but never overrides the mod GUI', async () => {
+    const original = base()
+    original.entries.push(...source({'Original/game/gui.rpy':bytes('original gui source')}).entries)
+    const files = Object.fromEntries(['0imports','definitions','splash','script-ch30','zz_dockingstation'].map(n => ['game/' + n + '.rpyc', bytes('mod script')]))
+    const combined = await combineDdlc(original,source(files),'assets')
+    expect(combined.source.entries.some(e=>e.path==='game/gui.rpy' && e.inherited)).toBe(true)
+    const replaced = await combineDdlc(original,source({...files,'game/gui.rpyc':bytes('mod gui')}),'assets')
+    expect(replaced.source.entries.some(e=>e.path==='game/gui.rpy')).toBe(false)
+    expect(replaced.source.entries.find(e=>e.path==='game/scripts.rpa')!.omit!.has('gui.rpyc')).toBe(true)
+  })
   it('reads qualified configuration assignments before the first save upload', () => {
     const source = 'init -1200 python:\n    renpy.config.save_directory = "Monika After Story"\n    renpy.config.name = "MAS"\n    renpy.config.version = "0.12.20"'
     expect(saveDirFromSource(source)).toBe('Monika After Story')

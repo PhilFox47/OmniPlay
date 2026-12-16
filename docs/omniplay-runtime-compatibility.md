@@ -23,3 +23,5 @@ Real mod archives are not redistributed or used in CI. The tests reproduce the o
 - Recognize MAS's legacy script layout and retain the verified original scripts.rpa name even in assets mode, filtering out original scripts. Existing assets-mode installations retain their project identity and other mods retain the existing three-archive behavior. No pending checkpoints or saves are discarded.
 
 - MAS assets conversions retain the original GUI script if not replaced by the mod, while continuing to omit original story scripts. The source metadata parser recognizes qualified renpy.config assignments, with a scoped MAS save-directory fallback for older compiled scripts. Reinstall keeps the same project identity and save profile; no pending checkpoint is discarded.
+
+- Preserve loose as well as archived original GUI definitions for MAS. The GUI regression fixture now follows the original GUI init offset (-2) and the MAS screens init offset (-1), invokes gui.init, and checks file availability and the initialized color rather than only archive names.

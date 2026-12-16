@@ -106,7 +106,7 @@ export async function combineDdlc(base: ArchiveSource, mod: ArchiveSource, reque
       // Old mods can replace every script and still import it in python early.
       // Inherit only the known source, not stale bytecode or desktop libraries.
       const legacyHelper = rel === 'python-packages/singleton.py' && modPython !== 3
-      if (strategy === 'assets' && !legacyHelper && !(legacyMas && rel === 'scripts.rpa') && !['audio.rpa','fonts.rpa','images.rpa'].includes(rel.toLowerCase())) continue
+      if (strategy === 'assets' && !legacyHelper && !(legacyMas && (rel === 'scripts.rpa' || scriptKey(rel) === 'gui.rpy')) && !['audio.rpa','fonts.rpa','images.rpa'].includes(rel.toLowerCase())) continue
       if (script.test(rel) && modScripts.has(scriptKey(rel))) continue
       // Loose mod scripts must not coexist with inherited compiled versions
       // of the same script inside the original archive (or vice versa).

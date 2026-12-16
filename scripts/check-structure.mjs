@@ -67,7 +67,8 @@ const LARGER = {
 // Early compatibility script is present in the assembled game ZIP.
 // Preserve four original archive identities for MAS while excluding vanilla scripts.
 // Cover MAS inherited GUI and qualified configuration assignments before save boot.
-const TEST_LINES = 16920
+// Cover both loose and packed inherited GUI dependencies and mod overrides.
+const TEST_LINES = 16930
 const TEST_ROOM = 100
 
 const problems = []
