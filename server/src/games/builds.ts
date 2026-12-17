@@ -109,7 +109,7 @@ export class Builds {
   async caches(id: string, build: string): Promise<Array<{ name: string; v: string }>> {
     const out = new Map<string, string>()
     for (const b of isModBuild(build) ? [build, baseOf(build)] : [build]) {
-      for (const f of await walkFiles(join(this.dir(id, b), 'cache'))) {
+      for (const f of await walkFiles(join(this.dir(id, b), 'cache'), { parallelStats: true })) {
         if (out.has(f.rel)) continue
         if (/\.rpyb$/.test(f.rel) || (f.rel.startsWith('rpyc/') && f.rel.endsWith('.rpyc'))) {
           out.set(f.rel, `${f.size.toString(36)}${Math.floor(f.mtimeMs).toString(36)}`)

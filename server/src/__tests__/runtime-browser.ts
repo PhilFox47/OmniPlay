@@ -238,16 +238,21 @@ function memoryFs() {
 }
 
 /** Ren'Py's runtime for a person, started through Emscripten's preRun with a memory file system and the given fetch. */
-export function renpyRuntime({ userId, game = 'game', indexedDB, fetch, framed = true, saveProfile }: {
+export function renpyRuntime({ userId, game = 'game', indexedDB, fetch, framed = true, saveProfile, compiled }: {
   userId: number
   game?: string
   indexedDB: any
   fetch: Fetch
   framed?: boolean
   saveProfile?: string
+  compiled?: { storage: unknown; version: string; caches: { name: string; v: string }[] }
 }) {
   const page = browser(userId, game, fetch, framed)
   if (saveProfile) page.window.__renplay.saveProfile = saveProfile
+  if (compiled) {
+    page.window.caches = compiled.storage
+    Object.assign(page.window.__renplay, { caches: compiled.caches, compiledVersion: compiled.version })
+  }
   const fs = memoryFs()
   const dependencies = new Set<string>()
   page.window.FS = fs.api
@@ -271,6 +276,7 @@ export function renpyRuntime({ userId, game = 'game', indexedDB, fetch, framed =
   const boot = async () => {
     page.window.__renplayLate()
     for (const preRun of [...page.window.Module.preRun].reverse()) preRun()
+    await vi.waitFor(() => expect(dependencies.has('renplay-caches')).toBe(false))
     await vi.waitFor(() => expect(dependencies.has('renplay-saves')).toBe(false), { timeout: 5000 })
   }
   return {

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import express, { Router, type NextFunction, type Request, type Response } from 'express'
@@ -46,11 +47,13 @@ export function createPlayRouter(s: Services): Router {
       res.redirect(302, playPath(game) + query)
       return
     }
-    const template = await engines.template(game.engine)
-    // Blurred: no byte of the game's art leaves the server, so the build's presplash stays out.
-    const presplash = content.blurs(game) ? null : await findPresplash(builds.dir(id, baseOf(game.build)))
+    const [template, presplash, project, caches] = await Promise.all([
+      engines.template(game.engine),
+      content.blurs(game) ? null : findPresplash(builds.dir(id, baseOf(game.build))),
+      cfg.demo ? null : projectConfig(game, builds),
+      game.engine.startsWith('7.') ? [] : builds.caches(id, game.build),
+    ])
     const isolated = usesSaveProfile(cfg, game, db, accounts.current().id)
-    const project = cfg.demo ? null : await projectConfig(game, builds)
     const html = renderPage(template, {
       id,
       build: game.build,
@@ -58,7 +61,7 @@ export function createPlayRouter(s: Services): Router {
       engine: game.engine,
       saveDir: game.save_dir || null,
       screen: game.screen_w ? [game.screen_w, game.screen_h] : null,
-      caches: await builds.caches(id, game.build),
+      caches,
       presplash: presplash ?? `/engine/${game.engine}/${ENGINE_FILES.presplash}`,
       runtimeVersion,
       userId: accounts.current().id,
@@ -345,6 +348,9 @@ export function renderPage(template: string, o: PageOptions): string {
     title: o.title,
     engineBase: `/engine/${o.engine}/`,
     caches: o.engine.startsWith('7.') ? [] : o.caches,
+    ...(!o.engine.startsWith('7.') && o.caches.length ? {
+      compiledVersion: createHash('sha256').update(JSON.stringify([o.id, o.build, o.engine, o.caches])).digest('hex'),
+    } : {}),
     ...(o.engine.startsWith('7.') ? { legacy: true } : {}),
   }
   const bridge =

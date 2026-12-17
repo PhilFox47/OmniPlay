@@ -160,7 +160,11 @@ shares) injected. The server builds it at start and serves it at `/renplay/runti
   save folders are fetched on demand, which is how sequels find the previous season's saves.
 - **Restores compiled caches**: Python bytecode before the engine starts, and scripts that Ren'Py
   recompiled (games made with an older Ren'Py) right after `game.zip` is unpacked. The first start
-  uploads them. Later starts skip the compile.
+  uploads them. Later starts skip the compile. The browser groups up to 64 MiB of compiled
+  files into one local Cache Storage entry per game. Its version covers the build, engine and
+  ordered file manifest. Missing or invalid bundles fall back to individual file requests.
+  The local browser console logs `[renplay] startup` with cumulative milliseconds from runtime
+  initialization to each milestone. `readyMs` ends at presplash dismissal. These times overlap.
 - **Reports one loading progress** that only goes up (`loadingProgress`). The engine and `game.zip`
   are counted as their bytes arrive (renpy-pre.js keeps its own `game.zip` count private), then
   Ren'Py's own reports for unpacking and loading the scripts. Each step has a share of the bar.

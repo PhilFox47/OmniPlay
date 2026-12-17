@@ -13,6 +13,9 @@
 ;(function () {
   'use strict'
   if (!cfg.id) return
+  var startup = { zipCached: false }
+  var began = Date.now()
+  function mark(name) { if (startup[name] == null) startup[name] = Date.now() - began }
 
   var signedOut = false
   function onSignedOut() {
@@ -533,6 +536,8 @@
 
   function boot() {
     var server = null
+    // Project checkpoints must be read in sequence with their server snapshot.
+    var localFiles = project ? null : idbAll()
     return (project ? project.bootRequest() : fetchJSON(API + '/boot', { cache: 'no-store' }, 3))
       .then(function (b) {
         if (cfg.saveProfile && b.profile !== cfg.saveProfile) {
@@ -549,7 +554,7 @@
         state.online = false
       })
       .then(function () {
-        return idbAll()
+        return localFiles || idbAll()
       })
       .then(function (local) {
         if (project) project.acceptBoot(server, local)
@@ -715,6 +720,7 @@
     })
     addDependency('renplay-saves')
     boot().then(function () {
+      mark('savesMs')
       removeDependency('renplay-saves')
     }).catch(function (e) {
       console.error('[renplay] save restore failed', e)
@@ -750,7 +756,6 @@
    * is in memory, which the engine's package loader needs synchronously.
    */
   var ENGINE_CACHE = 'renplay-engine-v1'
-  var engine = null
 
   function cachedFile(name, type, onBytes) {
     var url = new URL(cfg.engineBase + name, location.href).toString()
@@ -809,6 +814,7 @@
           if (gameZipSize) loadingProgress('zip', got, gameZipSize)
           ctl.enqueue(chunk)
         },
+        flush: function () { mark('zipReadMs') },
       }),
     )
     return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers })
@@ -842,10 +848,13 @@
     var data = cachedFile('renpy.data', 'application/octet-stream', onBytes).then(function (r) {
       return r.arrayBuffer()
     })
-    engine = { wasm: wasm, data: data }
+    Module.instantiateWasm = prepareWasm(wasm, function () {
+      return origFetch(cfg.engineBase + 'renpy.wasm', { credentials: 'same-origin' })
+    }, mark)
     var t0 = Date.now()
     data.then(
       function (buf) {
+        mark('engineDataMs')
         Module.getPreloadedPackage = function () {
           Module.getPreloadedPackage = null
           return buf
@@ -875,21 +884,7 @@
   var CACHE_RE = /^(bytecode-\d+|py3analysis|screens)\.rpyb$/
   var scriptsLoadedAt = 0
   var pyCaches = { files: {}, hashes: {} }
-  var cachesReady = Promise.all(
-    (cfg.caches || []).map(function (c) {
-      return origFetch('cache/' + c.name.split('/').map(encodeURIComponent).join('/') + '?v=' + encodeURIComponent(c.v))
-        .then(function (r) {
-          return r.ok ? r.arrayBuffer() : null
-        })
-        .then(function (b) {
-          if (!b) return
-          var data = new Uint8Array(b)
-          pyCaches.files[c.name] = data
-          pyCaches.hashes[c.name] = hash(data)
-        })
-        .catch(function () {})
-    }),
-  )
+  var cachesReady = loadCompiled(cfg, origFetch, pyCaches, hash, startup).then(function () { mark('compiledMs') })
 
   function restoreCaches() {
     var names = Object.keys(pyCaches.files).filter(function (n) {
@@ -916,6 +911,7 @@
   /** Called as Ren'Py starts loading scripts, after game.zip is unpacked. */
   function restoreScripts() {
     if (project) project.restore()
+    mark('scriptsStartMs')
     scriptsLoadedAt = Date.now()
     // game.zip is in, whatever its download reported: what follows is Ren'Py loading the game.
     loading.zipDone = true
@@ -1003,27 +999,6 @@
   }
 
   if (cfg.engineBase && !cfg.legacy) {
-    Module.instantiateWasm = function (imports, receive) {
-      var plain = function () {
-        return origFetch(cfg.engineBase + 'renpy.wasm', { credentials: 'same-origin' })
-          .then(function (r) { return r.arrayBuffer() })
-          .then(function (b) { return WebAssembly.instantiate(b, imports) })
-      }
-      engine.wasm
-        .then(function (res) {
-          return WebAssembly.instantiateStreaming(res, imports).catch(function (e) {
-            console.warn('[renplay] streaming compile failed, retrying', e)
-            return plain()
-          })
-        }, plain)
-        .then(function (r) {
-          receive(r.instance, r.module)
-        })
-        .catch(function (e) {
-          console.error('[renplay] could not start the engine', e)
-        })
-      return {}
-    }
     loadEngine()
   }
 
@@ -1106,6 +1081,7 @@
         .then(function (cache) {
           return cache.match(abs).then(function (hit) {
             if (hit) {
+              startup.zipCached = true
               log('game.zip from cache')
               gameZipSize = Number(hit.headers.get('content-length')) || 0
               return countedZip(hit)
@@ -1550,6 +1526,8 @@
       if (cfg.projectFiles === 'needs-profile') post('project-warning')
       if (errors) errors.ready()
       if (origPresplashEnd) origPresplashEnd()
+      mark('readyMs')
+      log('startup', JSON.stringify(startup))
       post('ready', { projectFiles: !!project })
       padsReady()
       setTimeout(function () { installImageStreaming(3) }, 0)
@@ -1597,6 +1575,7 @@
 
   window.__renplayRuntime = {
     state: state,
+    startup: startup,
     pacing: pacing,
     assets: function () { return Object.assign({ installed: imageStreamingInstalled }, imageStreaming.snapshot()) },
     flush: flush,

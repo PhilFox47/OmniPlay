@@ -51,8 +51,14 @@ export interface WalkEntry {
 }
 
 /** Recursively lists regular files under `root` (no symlink following). */
-export async function walkFiles(root: string, opts: { skipHidden?: boolean } = {}): Promise<WalkEntry[]> {
+export async function walkFiles(root: string, opts: { skipHidden?: boolean; parallelStats?: boolean } = {}): Promise<WalkEntry[]> {
   const out: WalkEntry[] = []
+  // Keep traversal order stable for versioned manifests, even on slow mounts.
+  const pending: Promise<WalkEntry | null>[] = []
+  async function drain() {
+    for (const entry of await Promise.all(pending)) if (entry) out.push(entry)
+    pending.length = 0
+  }
   async function walk(dir: string, prefix: string) {
     let entries
     try {
@@ -67,13 +73,19 @@ export async function walkFiles(root: string, opts: { skipHidden?: boolean } = {
       if (e.isDirectory()) await walk(full, rel)
       else if (e.isFile()) {
         // A file can go between the listing and here: a save written through a temporary file.
-        const st = await stat(full).catch(() => null)
-        if (!st) continue
-        out.push({ rel, full, size: st.size, mtimeMs: st.mtimeMs })
+        const entry = stat(full).then(st => ({ rel, full, size: st.size, mtimeMs: st.mtimeMs }), () => null)
+        if (opts.parallelStats) {
+          pending.push(entry)
+          if (pending.length === 16) await drain()
+        } else {
+          const file = await entry
+          if (file) out.push(file)
+        }
       }
     }
   }
   await walk(root, '')
+  if (pending.length) await drain()
   return out
 }
 

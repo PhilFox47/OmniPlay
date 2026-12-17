@@ -34,7 +34,7 @@ export function readRuntimes(): Runtimes {
     'del _omniplay_prediction, _omniplay_types, _omniplay_sys',
   ].join('\n')
   const renpy = wrap(
-    read('renplay-legacy-errors.js') + '\n' + read('renplay-project-files.js') + '\n' +
+    read('renplay-compiled.js') + '\n' + read('renplay-legacy-errors.js') + '\n' + read('renplay-project-files.js') + '\n' +
     read('renplay-frame-pacing.js') + '\n' + read('renplay-screen-layout.js') + '\n' + read('renplay-asset-streaming.js') + '\nvar renpyAssetPrediction = ' +
     JSON.stringify(prediction) + '\n' + read('renplay-runtime.js'),
   )
