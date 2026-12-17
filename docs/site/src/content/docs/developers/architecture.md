@@ -150,6 +150,12 @@ shares) injected. The server builds it at start and serves it at `/renplay/runti
   `runtime/renplay-asset-prediction.py` extends the existing image prediction on supported
   Ren’Py 7 and 8 loaders. `runtime/renplay-asset-streaming.js` starts bounded speculative downloads,
   gives current images priority, joins requests for the same file, and retries transient failures.
+  Phones and tablets start with one speculative transfer on unknown links and allow two
+  after a transfer under 600 ms. Fast mobile links start at two and desktops can use three.
+  At least one slot stays free for demand. Data Saver and 2G disable extra prefetching.
+  Responses without a length are streamed under the same byte cap when a reader is available.
+  During optional texture preload, the adapter skips decoding a placeholder for an image
+  still being prefetched. Real draws always go through the engine, even on a miss.
   The in-frame LRU stores only compressed original image bytes (64 to 256 MiB depending on device).
   Cache hits restore missing image files before the native loader needs a placeholder. Ren’Py
   retains ownership of texture decoding, cache invalidation and file expiry. Audio, saves and

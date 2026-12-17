@@ -14,7 +14,10 @@ function renpyAssetStreaming(options) {
   var budget = options.budget || (constrained ? (nav.deviceMemory >= 6 ? 128 : 64) : 256) * MiB
   var maxFile = Math.min(budget, (constrained ? 8 : 16) * MiB)
   var parallel = constrained ? 3 : 4
-  var speculative = restricted ? 0 : constrained ? 1 : 2
+  // Start conservatively on unknown mobile links. A successful transfer
+  // opens a second lane for layers of the same scene, even without NetworkInformation.
+  var slow = connection.effectiveType === '3g'
+  var speculative = restricted ? 0 : slow ? 1 : constrained ? (connection.effectiveType === '4g' ? 2 : 1) : 3
   var depth = restricted ? 32 : constrained ? 48 : 64
   var cache = new Map(), tasks = new Map(), requests = new Map(), cooldown = new Map()
   var bytes = 0, active = 0, activeSpec = 0, nextId = 1, closed = false
@@ -117,6 +120,15 @@ function renpyAssetStreaming(options) {
     return 1
   }
 
+  // Ren'Py can try to decode a predicted texture before fetch has had a
+  // single turn. Only skip that optional decode for a real pending warmup.
+  function warming(paths) {
+    return paths.some(function (path) {
+      var job = tasks.get(path)
+      return job && !job.foreground && !job.ids.length
+    }) ? 1 : 0
+  }
+
   function request(path, foreground) {
     if (closed || !valid(path)) return -1
     var id = nextId++
@@ -206,6 +218,7 @@ function renpyAssetStreaming(options) {
   }
 
   function start(job) {
+    var started = Date.now()
     var wasSpec = !job.foreground
     active++
     if (wasSpec) activeSpec++
@@ -231,13 +244,14 @@ function renpyAssetStreaming(options) {
       // Only additional warmups are size-limited. An engine request must
       // retain the ability to load an unusually large image.
       var len = Number(response.headers.get('content-length'))
-      if (!job.ids.length && (!len || len > maxFile)) {
+      var streamable = response.body && response.body.getReader
+      if (!job.ids.length && ((!len && !streamable) || len > maxFile)) {
         control.abort()
         var tooLarge = new Error('Speculative image exceeds the byte limit')
         tooLarge.tooLarge = true
         throw tooLarge
       }
-      if (job.ids.length || !response.body || !response.body.getReader) return response.arrayBuffer()
+      if (job.ids.length || !streamable) return response.arrayBuffer()
       var reader = response.body.getReader(), chunks = [], loaded = 0
       function read() {
         return reader.read().then(function (part) {
@@ -262,6 +276,7 @@ function renpyAssetStreaming(options) {
       if (closed) return
       counters.bytes += data.byteLength
       if (!data.byteLength) throw new Error('Empty image')
+      if (!restricted && (constrained || slow) && Date.now() - started < 600) speculative = 2
       remember(job.path, data, !job.ids.length)
       if (job.ids.length) write(job.path, data)
       complete(job, 200, 'OK')
@@ -285,12 +300,13 @@ function renpyAssetStreaming(options) {
   return {
     depth: depth,
     warm: warm,
+    warming: warming,
     request: request,
     restore: restore,
     promote: promote,
     release: release,
     status: function (id) { return requests.get(id) || { readyState: 4, status: 0, statusText: 'Image request released' } },
-    snapshot: function () { return Object.assign({}, counters, { cacheBytes: bytes, cacheEntries: cache.size, budget: budget, active: active, queued: Math.max(0, tasks.size - active), depth: depth }) },
+    snapshot: function () { return Object.assign({}, counters, { cacheBytes: bytes, cacheEntries: cache.size, budget: budget, active: active, speculative: speculative, queued: Math.max(0, tasks.size - active), depth: depth }) },
     close: close,
   }
 }

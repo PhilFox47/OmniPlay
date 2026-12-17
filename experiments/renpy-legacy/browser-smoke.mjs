@@ -93,7 +93,14 @@ async function open(game, switchable = false, verifyStreaming = false) {
       const after = await page.evaluate(()=>window.__renplayRuntime.assets())
       assert.ok(after.prefetchedHits > before.prefetchedHits, 'The native image loader should restore prefetched bytes without a placeholder')
       assert.equal(after.downloads, before.downloads, 'A warmed image should not require another download')
-      await execute(page,'renpy.display.im.cache.preload_image(renpy.display.im.Image("images/prediction-proof.png"))\nresult = True')
+      // In one synchronous bridge call, fetch cannot have completed yet.
+      // An optional texture preload must not cache a scaled placeholder.
+      assert.equal(await execute(page, [
+        'image_probe = renpy.display.im.Image("images/prediction-proof.png")',
+        'renpy.display.im.cache.preload_image(image_probe)',
+        'renpy.display.im.cache.preload_texture(image_probe)',
+        'result = image_probe not in renpy.display.im.cache.cache',
+      ].join('\n')), true)
       await page.waitForFunction(count=>window.__renplayRuntime.assets().predictions > count,after.predictions,{timeout:20000})
     } catch (error) {
       console.error('Runtime switch startup diagnostics for '+game.engine,diagnostics.join('\n'))

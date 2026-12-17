@@ -78,7 +78,8 @@ const LARGER = {
 // Exercise compiled file reuse, invalidation and recovery in the browser runtime.
 // Check Python 2 cache timing and account and build isolation.
 // Verify account-scoped legacy bundles, the upgrade path and a second device.
-const TEST_LINES = 17275
+// Protect mobile download priority and byte limits on chunked image responses.
+const TEST_LINES = 17312
 const TEST_ROOM = 100
 
 const problems = []

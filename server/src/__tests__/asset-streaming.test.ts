@@ -9,6 +9,7 @@ type RequestState = { readyState: number; status: number; statusText: string }
 type Streaming = {
   depth: number
   warm(path: string): number
+  warming(paths: string[]): number
   request(path: string, foreground: boolean): number
   restore(path: string, foreground: boolean): number
   promote(path: string): void
@@ -108,6 +109,42 @@ describe('smart image streaming', () => {
     expect(f.calls[4]!.path).toMatch(/b\.png$/)
     f.answer(4)
     await f.idle()
+    f.api.close()
+  })
+
+  it('warms layers in parallel after a mobile transfer and leaves room for visible images', async () => {
+    const f = frame({ platform: 'MacIntel', maxTouchPoints: 5 })
+    for (const path of ['intro', 'body', 'face', 'background']) f.api.warm(path)
+    await f.wait(1)
+    f.answer(0)
+    await f.wait(3)
+    expect(f.api.warming(['intro', 'face'])).toBe(1)
+    const id = f.api.request('visible', true)
+    await f.wait(4)
+    expect(f.calls[3]!.path).toMatch(/visible$/)
+    f.answer(1)
+    f.answer(2)
+    f.answer(3)
+    await f.wait(5)
+    expect(f.api.status(id).status).toBe(200)
+    f.answer(4)
+    await f.idle()
+    expect(f.api.warming(['intro', 'face'])).toBe(0)
+    f.api.close()
+  })
+
+  it('buffers streamed predictions without a content length only up to the byte limit', async () => {
+    const f = frame({}, 3)
+    f.api.warm('small')
+    f.api.warm('large')
+    await f.wait(2)
+    f.calls[0]!.answer(new Response(new Uint8Array(3)))
+    f.calls[1]!.answer(new Response(new Uint8Array(4)))
+    await f.idle()
+    expect(f.api.snapshot()).toMatchObject({ cacheBytes: 3, cacheEntries: 1 })
+    expect(f.api.restore('small', true)).toBe(1)
+    expect(f.api.warming(['large'])).toBe(0)
+    expect(f.api.restore('large', true)).toBe(0)
     f.api.close()
   })
 

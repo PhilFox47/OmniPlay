@@ -60,6 +60,7 @@ def _omniplay_install_asset_prediction():
 
     original_get = cache.get
     original_preload = cache.preload_image
+    original_texture = getattr(cache, "preload_texture", None)
     original_xhr = webloader.XMLHttpRequest
     pending = OrderedDict()
     prediction_depth = [0]
@@ -96,6 +97,18 @@ def _omniplay_install_asset_prediction():
             # Prediction is optional, including on custom image implementations.
             pass
         return result
+
+    def preload_texture(image):
+        # The web engine otherwise decodes, scales and uploads a placeholder
+        # while predicting, then invalidates dependent renders on completion.
+        # Leave the image uncached until a later prediction or real use.
+        try:
+            names = pending.get(image)
+            if names and js_int("warming", names):
+                return
+        except Exception:
+            pass
+        return original_texture(image)
 
     def get(image, predict=False, *args, **kwargs):
         # Native prediction can decode derived images recursively. Keep that
@@ -176,6 +189,8 @@ def _omniplay_install_asset_prediction():
         webloader.XMLHttpRequest = image_request
         cache.get = get
         cache.preload_image = preload
+        if callable(original_texture):
+            cache.preload_texture = preload_texture
         if old_depth == 32:
             renpy.config.predict_statements = target
         cache._omniplay_asset_prediction = True
@@ -184,6 +199,8 @@ def _omniplay_install_asset_prediction():
         webloader.XMLHttpRequest = original_xhr
         cache.get = original_get
         cache.preload_image = original_preload
+        if callable(original_texture):
+            cache.preload_texture = original_texture
         renpy.config.predict_statements = old_depth
         return False
     return True
