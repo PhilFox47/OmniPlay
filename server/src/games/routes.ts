@@ -5,6 +5,9 @@ import express, { Router, type Request } from 'express'
 import multer from 'multer'
 import { assertArchiveRemovable } from '../library/conversions.js'
 import { enqueueImport } from '../pipeline/import.js'
+import { usesSaveProfile } from '../saves/profiles.js'
+import { forgetLegacyCaches, legacyCache } from './legacy-cache.js'
+import { projectConfig } from './project-files.js'
 import { toGame } from './game.js'
 import { editMetadata } from './metadata.js'
 import { parseJson, type GameRow, type GameSource } from '../db.js'
@@ -65,6 +68,7 @@ export function createGamesRouter(deps: Services): Router {
     const g = get(req)
     if (jobs.activeFor(g.id)) throw new HttpError(409, 'A job is running for this game')
     await builds.remove(g.id)
+    await forgetLegacyCaches(cfg.dataDir, { game: g.id })
     if (req.query['forget'] === '1') {
       for (const w of db.walkthroughs(g.id)) await unlink(join(cfg.walkthroughsDir, w.file)).catch(() => {})
       deps.art.forgetGame(g.id)
@@ -127,6 +131,28 @@ export function createGamesRouter(deps: Services): Router {
     await mkdir(dirname(path), { recursive: true })
     await writeFileAtomic(path, req.body)
     res.json({ ok: true })
+  })
+
+  async function personalCache(req: Request) {
+    const game = get(req)
+    const user = deps.accounts.current()
+    if (cfg.demo || !game.engine.startsWith('7.') || game.status !== 'installed' || !game.build || await projectConfig(game, builds))
+      throw new HttpError(404, 'Legacy cache unavailable')
+    const profile = usesSaveProfile(cfg, game, db, user.id) ? deps.saveStores.profile(user.id, game.id).profile.id : undefined
+    const cache = legacyCache(cfg.dataDir, user, game, profile)
+    if (req.query['v'] !== cache.version) throw new HttpError(409, 'Game or profile changed')
+    return cache
+  }
+  router.get('/games/:id/legacy-cache', async (req, res) => {
+    const cache = await personalCache(req)
+    const body = await cache.read()
+    if (!body) return res.status(204).end()
+    res.type('application/octet-stream').send(body)
+  })
+  router.put('/games/:id/legacy-cache', express.raw({ type: 'application/octet-stream', limit: '66mb' }), async (req, res) => {
+    const cache = await personalCache(req)
+    await cache.write(req.body)
+    res.status(204).end()
   })
 
   // ---- walkthroughs --------------------------------------------------------

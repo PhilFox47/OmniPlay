@@ -77,7 +77,8 @@ const LARGER = {
 // Per-game and account-local screen variant isolation, including native touch preservation.
 // Exercise compiled file reuse, invalidation and recovery in the browser runtime.
 // Check Python 2 cache timing and account and build isolation.
-const TEST_LINES = 17195
+// Verify account-scoped legacy bundles, the upgrade path and a second device.
+const TEST_LINES = 17275
 const TEST_ROOM = 100
 
 const problems = []

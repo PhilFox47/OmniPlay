@@ -31,6 +31,7 @@ export const DEMO_ROUTES = {
     'GET /auth/oidc/start', 'GET /auth/oidc/callback', 'POST /auth/login', 'POST /auth/setup', 'POST /auth/setup/verify', 'GET /',
   ],
   refused: [
+    'GET /games/:id/legacy-cache', 'PUT /games/:id/legacy-cache',
     'DELETE /archives', 'DELETE /games/:id', 'DELETE /games/:id/art/uploads/:upload', 'DELETE /games/:id/download', 'DELETE /games/:id/files/raw',
     'DELETE /games/:id/update-not-now', 'DELETE /games/:id/walkthroughs/:file', 'DELETE /jobs', 'DELETE /me/identities', 'DELETE /me/sessions',
     'DELETE /me/sessions/:id', 'DELETE /me/tokens/:id', 'DELETE /system/storage/saves/:folder', 'DELETE /uploads/:id', 'DELETE /users/:id', 'GET /archives', 'GET /games/:id/files',

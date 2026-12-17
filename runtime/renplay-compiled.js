@@ -112,7 +112,7 @@ function prepareWasm(response, fetchPlain, mark) {
 // The Python 2 shell extracts game.zip itself. Read ahead without delaying
 // startup, then restore synchronously between extraction and pyapp_runmain.
 // Keep generated Python code local to this account and separate from saves.
-function legacyCompiled(cfg, startup, mark, mkdirp) {
+function legacyCompiled(cfg, startup, mark, mkdirp, fetchFile) {
   var key = JSON.stringify([cfg.userId, cfg.id, cfg.saveProfile || null])
   var version = JSON.stringify([cfg.build, cfg.engineBase])
   var paths = ['/game/cache/bytecode-27.rpyb', '/game/cache/pyanalysis.rpyb', '/game/cache/screens.rpyb']
@@ -135,7 +135,7 @@ function legacyCompiled(cfg, startup, mark, mkdirp) {
         try {
           var tx = db.transaction('games', files ? 'readwrite' : 'readonly')
           var store = tx.objectStore('games')
-          var op = files ? store.put({ version: version, files: files }, key) : store.get(key)
+          var op = files ? store.put({ version: version, scope: remote && remote.version, files: files }, key) : store.get(key)
           tx.oncomplete = function () { resolve(op.result) }
           tx.onabort = function () { reject(tx.error) }
         } catch (e) { reject(e) }
@@ -144,10 +144,65 @@ function legacyCompiled(cfg, startup, mark, mkdirp) {
     })
   }
 
-  if (enabled) access().then(function (entry) {
-    mark('compiledMs')
-    if (!extracted && entry && entry.version === version && Array.isArray(entry.files)) pending = entry.files
-  }).catch(function () { startup.compiledSource = 'unavailable' })
+  var remote = enabled && cfg.legacyBundle
+  var url = remote && '/api/games/' + encodeURIComponent(cfg.id) + '/legacy-cache?v=' + encodeURIComponent(remote.version)
+  var source = 'local'
+  var sync = null
+  var missing = remote && !remote.available
+  var upgrade = false
+
+  // Keep old local entries usable. A device with a matching copy does not
+  // download it again, and can seed the server on the first launch after upgrade.
+  if (enabled) access().catch(function () { return null }).then(function (entry) {
+    if (extracted) return
+    if (entry && entry.version === version && (!entry.scope || (remote && entry.scope === remote.version)) && Array.isArray(entry.files)) {
+      upgrade = remote && !entry.scope
+      pending = entry.files
+      return
+    }
+    if (!remote || !remote.available) return
+    return fetchFile(url, { cache: 'no-store' }).then(function (response) {
+      if (response.status === 204) { missing = true; return }
+      if (response.status !== 200 || extracted) return
+      return response.arrayBuffer().then(function (buffer) {
+        if (extracted) return
+        pending = unpack(buffer)
+        source = 'server'
+      })
+    })
+  }).catch(function () { console.warn('[renplay] legacy cache download unavailable') })
+    .then(function () { mark('compiledMs') })
+
+  function unpack(buffer) {
+    var length = new DataView(buffer).getUint32(0, true)
+    if (length > 1048576 || buffer.byteLength > limit + length + 4) throw Error('Invalid cache size')
+    var manifest = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, length)))
+    if (!Array.isArray(manifest) || !manifest.length || manifest.length > 16384) throw Error('Invalid cache manifest')
+    var offset = 4 + length
+    var files = manifest.map(function (entry) {
+      if (!Array.isArray(entry) || !Number.isSafeInteger(entry[1]) || entry[1] < 1) throw Error('Invalid cache entry')
+      var data = new Uint8Array(buffer, offset, entry[1])
+      offset += data.length
+      return { path: entry[0], data: data }
+    })
+    if (offset !== buffer.byteLength) throw Error('Invalid cache length')
+    return files
+  }
+
+  function upload(files) {
+    if (!missing) return
+    Promise.resolve().then(function () {
+      var index = files.map(function (file) { return [file.path, file.data.byteLength] })
+      var manifest = new TextEncoder().encode(JSON.stringify(index))
+      var header = new DataView(new ArrayBuffer(4))
+      header.setUint32(0, manifest.length, true)
+      var body = new Blob([header, manifest].concat(files.map(function (file) { return file.data })), { type: 'application/octet-stream' })
+      return fetchFile(url, { method: 'PUT', body: body })
+    }).then(function (res) {
+      if (!res.ok) throw Error('HTTP ' + res.status)
+      console.log('[renplay] shared legacy cache ready', files.length)
+    }).catch(function () { console.warn('[renplay] legacy cache upload unavailable') })
+  }
 
   function allowed(path) {
     if (typeof path !== 'string') return false
@@ -176,7 +231,8 @@ function legacyCompiled(cfg, startup, mark, mkdirp) {
         FS.writeFile(file.path, file.data)
         startup.compiledFiles++
       })
-      startup.compiledSource = 'local'
+      startup.compiledSource = source
+      if (source === 'server' || missing || upgrade) sync = pending
     } catch (e) { console.warn('[renplay] legacy cache restore failed', e) }
     finally {
       pending = null
@@ -186,7 +242,14 @@ function legacyCompiled(cfg, startup, mark, mkdirp) {
   }
 
   function save() {
-    if (!enabled || !extracted || startup.compiledSource !== 'cold') return
+    if (!enabled || !extracted) return
+    if (sync) {
+      if (source === 'server' || upgrade) store(sync)
+      if (source === 'local') upload(sync)
+      sync = null
+      return
+    }
+    if (startup.compiledSource !== 'cold') return
     var files = [], size = 0
     function add(path) {
       try {
@@ -198,7 +261,14 @@ function legacyCompiled(cfg, startup, mark, mkdirp) {
     }
     paths.forEach(add)
     collectCompiledScripts(scriptsLoadedAt).forEach(function (entry) { add(entry[1]) })
-    if (files.length) access(files).then(function () {
+    if (files.length) {
+      store(files)
+      upload(files)
+    }
+  }
+
+  function store(files) {
+    access(files).then(function () {
       console.log('[renplay] stored legacy compiled files', files.length)
     }).catch(function () { console.warn('[renplay] legacy cache unavailable') })
   }

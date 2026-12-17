@@ -57,3 +57,43 @@ it('restores Python 2 caches after extraction only for the same account and lega
   expect((await launch(2)).runtime.startup.compiledFiles).toBe(0)
   expect((await launch(1, 'b2')).runtime.startup.compiledFiles).toBe(0)
 })
+
+it('seeds the server from an older local cache and reuses the download on another device', async () => {
+  const pc = sharedMirror(), phone = sharedMirror()
+  let bundle: Blob | undefined, downloads = 0
+  const fetch = vi.fn(async (url: unknown, init?: RequestInit) => {
+    if (String(url).endsWith('/boot')) return Response.json({ saveDir: 'Game', files: [], lazy: [] })
+    if (init?.method === 'PUT') { bundle = init.body as Blob; return new Response(null, { status: 204 }) }
+    downloads++
+    return new Response(bundle)
+  })
+  async function launch(indexedDB: unknown, available?: boolean) {
+    const legacyBundle = available === undefined ? undefined : { available, version: 'v1' }
+    const page = renpyRuntime({ userId: 1, legacyBuild: 'b1', legacyBundle, indexedDB, fetch })
+    await page.boot()
+    await vi.waitFor(() => expect(page.runtime.startup.compiledMs).toBeDefined())
+    page.window.Module.print('Extracted in 1.0s')
+    return page
+  }
+  async function finish(page: Awaited<ReturnType<typeof launch>>) {
+    page.window.presplashEnd()
+    page.runDelayed(1000)
+    await vi.waitFor(() => expect(page.window.console.log).toHaveBeenCalledWith('[renplay] stored legacy compiled files', 1))
+  }
+  const first = await launch(pc)
+  first.window.FS.writeFile('/game/cache/bytecode-27.rpyb', new Uint8Array([5, 6]))
+  await finish(first)
+  expect(bundle).toBeUndefined()
+  const upgraded = await launch(pc, false)
+  upgraded.window.presplashEnd()
+  upgraded.runDelayed(1000)
+  await vi.waitFor(() => expect(bundle).toBeDefined())
+  const fresh = await launch(phone, true)
+  expect(fresh.runtime.startup.compiledSource).toBe('server')
+  expect(Array.from(fresh.window.FS.readFile('/game/cache/bytecode-27.rpyb'))).toEqual([5, 6])
+  await finish(fresh)
+  expect((await launch(phone, true)).runtime.startup.compiledSource).toBe('local')
+  expect(downloads).toBe(1)
+  bundle = new Blob(['truncated'])
+  expect((await launch(sharedMirror(), true)).runtime.startup.compiledSource).toBe('cold')
+})

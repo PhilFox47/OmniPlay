@@ -12,6 +12,7 @@ import { HttpError, assertSlug, cleanRelPath, isSlug } from '../util/paths.js'
 import { ARTEMIS_STORAGE_FILE, HTML_STORAGE_FILES } from '../shared/html.js'
 import { parseArtemisSnapshot } from '../saves/artemis.js'
 import { usesSaveProfile } from '../saves/profiles.js'
+import { legacyCache } from '../games/legacy-cache.js'
 import { projectConfig } from '../games/project-files.js'
 import type { ProjectFilesConfig } from '../shared/project-files.js'
 import type { Services } from '../services.js'
@@ -54,6 +55,9 @@ export function createPlayRouter(s: Services): Router {
       game.engine.startsWith('7.') ? [] : builds.caches(id, game.build),
     ])
     const isolated = usesSaveProfile(cfg, game, db, accounts.current().id)
+    const saveProfile = isolated ? s.saveStores.profile(accounts.current().id, game.id).profile.id : undefined
+    const cache = game.engine.startsWith('7.') && !project && !cfg.demo
+      ? legacyCache(cfg.dataDir, accounts.current(), game, saveProfile) : null
     const html = renderPage(template, {
       id,
       build: game.build,
@@ -65,7 +69,8 @@ export function createPlayRouter(s: Services): Router {
       presplash: presplash ?? `/engine/${game.engine}/${ENGINE_FILES.presplash}`,
       runtimeVersion,
       userId: accounts.current().id,
-      ...(isolated ? { saveProfile: s.saveStores.profile(accounts.current().id, game.id).profile.id } : {}),
+      ...(saveProfile ? { saveProfile } : {}),
+      ...(cache ? { legacyBundle: { version: cache.version, available: await cache.available() } } : {}),
       ...(project ? { projectFiles: isolated ? project : 'needs-profile' } : {}),
     })
     res.setHeader('Cache-Control', 'private, no-store')
@@ -328,6 +333,7 @@ export interface PageOptions {
   runtimeVersion: string
   userId?: number
   saveProfile?: string
+  legacyBundle?: { version: string; available: boolean }
   projectFiles?: ProjectFilesConfig | 'needs-profile'
 }
 
@@ -343,6 +349,7 @@ export function renderPage(template: string, o: PageOptions): string {
     build: o.build,
     saveDir: o.saveDir,
     ...(o.saveProfile ? { saveProfile: o.saveProfile } : {}),
+    ...(o.legacyBundle ? { legacyBundle: o.legacyBundle } : {}),
     ...(o.projectFiles ? { projectFiles: o.projectFiles } : {}),
     screen: o.screen,
     title: o.title,

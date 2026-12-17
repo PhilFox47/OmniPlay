@@ -52,6 +52,42 @@ function game(a: App, id = 'safe', { walkthroughFile, ...extras }: Partial<GameR
 }
 
 describe('accounts authentication and security', () => {
+  it('keeps legacy code private to the player, installation and build and rejects malformed packages', async () => {
+    const a = await start(), admin = await login(a)
+    await add(a, admin)
+    const player = await login(a, 'player', 'player password')
+    game(a, 'classic', { engine: '7.8.7' })
+    const dir = join(a.accounts.cfg.enginesDir, '7.8.7')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'index.html'), ['pythonhome-data', 'pyapp-data', 'index'].map(n => `<script src="${n}.js"></script>`).join(''))
+    const config = async (cookie: string) => {
+      const page = await request(a.app).get('/g/classic/b1/').set('Cookie', cookie).expect(200)
+      return JSON.parse(page.text.match(/"legacyBundle":(\{[^}]+\})/)![1]!) as { version: string; available: boolean }
+    }
+    const url = '/api/games/classic/legacy-cache?v='
+    const version = (await config(player)).version
+    const pack = (path: string) => {
+      const manifest = Buffer.from(JSON.stringify([[path, 3]]))
+      return Buffer.concat([Buffer.from([manifest.length, 0, 0, 0]), manifest, Buffer.from('abc')])
+    }
+    const put = (body: Buffer) => request(a.app).put(url + version).set(site).set('Cookie', player).type('application/octet-stream').send(body)
+    const bytes = pack('/game/cache/bytecode-27.rpyb')
+    await put(pack('/game/../chapter.rpyc')).expect(400)
+    await put(bytes.subarray(0, -1)).expect(400)
+    await put(bytes).expect(204)
+    expect((await config(player)).available).toBe(true)
+    const response = await request(a.app).get(url + version).set('Cookie', player).expect(200)
+    expect(response.body).toEqual(bytes)
+    expect(response.headers['cache-control']).toContain('no-store')
+    expect((await config(admin)).available).toBe(false)
+    await request(a.app).get(url + version).set('Cookie', admin).expect(409)
+    await request(a.app).put(url + version).set(site).set('Cookie', admin).type('application/octet-stream').send(bytes).expect(409)
+    await request(a.app).get(url + version).expect(401)
+    a.db.raw.prepare("UPDATE games SET build = 'b2' WHERE id = 'classic'").run()
+    await put(bytes).expect(409)
+    await request(a.app).get(url + version).set('Cookie', player).expect(409)
+  })
+
   it('protects conversion archives and keeps mod MultiPersistent private to its installation', async () => {
     const cfg=config(), a=await start(cfg), admin=await login(a)
     mkdirSync(cfg.archivesDir,{recursive:true})

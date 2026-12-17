@@ -884,7 +884,7 @@
   var CACHE_RE = /^(bytecode-\d+|py3analysis|screens)\.rpyb$/
   var scriptsLoadedAt = 0
   var pyCaches = { files: {}, hashes: {} }
-  var legacyCache = cfg.legacy && legacyCompiled(cfg, startup, mark, mkdirp)
+  var legacyCache = cfg.legacy && legacyCompiled(cfg, startup, mark, mkdirp, origFetch)
   var cachesReady = legacyCache ? Promise.resolve() : loadCompiled(cfg, origFetch, pyCaches, hash, startup).then(function () { mark('compiledMs') })
 
   function restoreCaches() {

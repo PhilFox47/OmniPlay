@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Open Ren’Py 7 games faster on a second device. OmniPlay shares compiled files between devices signed in to the same account.
+
 - Reuse compiled scripts and analysis on this device when reopening Ren’Py 7 games.
 
 - Speed up repeat Ren’Py launches by reading compiled scripts together in the browser and preparing game files in parallel.

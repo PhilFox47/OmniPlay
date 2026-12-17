@@ -6,6 +6,7 @@ export const DEMO_REFUSAL = 'The demo cannot do this. Install your own Renplay t
 
 /** Anything that changes the shared account or adds files to the server. Everything a visitor tries goes at the next restart anyway. */
 const REFUSED: Array<[method: string, path: RegExp]> = [
+  ['*', /^\/api\/games\/[^/]+\/legacy-cache$/],
   ['PUT', /^\/api\/me$/],
   ['POST', /^\/api\/me\/(password|avatar|tokens|claim-owner)$/],
   ['PUT', /^\/api\/me\/pin$/],

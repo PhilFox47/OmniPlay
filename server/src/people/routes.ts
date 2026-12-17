@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { Router } from 'express'
 import { publicUser, validName, validUsername } from '../accounts/users.js'
+import { forgetLegacyCaches } from '../games/legacy-cache.js'
 import { OWNER_ID, viewer, type User } from '../accounts/context.js'
 import { passwordHash, random } from '../accounts/passwords.js'
 import { parseAdultLevel } from '../shared/levels.js'
@@ -116,6 +117,7 @@ export function createPeopleRouter(s: Services): Router {
       saveStores.resumeWrites(id)
       throw error
     } finally { removing.delete(id) }
+    await forgetLegacyCaches(cfg.dataDir, { user: id })
   }
   router.post('/me/claim-owner', async (_req, res) => {
     const u = accounts.current(), { session, bearer } = viewer()!

@@ -167,7 +167,15 @@ shares) injected. The server builds it at start and serves it at `/renplay/runti
   successful start it stores up to 64 MiB of Python 2 bytecode, analysis and compiled scripts
   with matching source files. On the same build and engine the shell restores them after
   extraction. Games with mutable project files skip this cache. A late or unavailable database
-  does not block startup. The legacy log reports `compiledSource` as `local` on a hit.
+  does not block startup. The player uploads a missing package after a successful start,
+  including when reopening a game with a local cache created before server sharing.
+  The server stores one replaceable package per account and game in `/data/legacy-cache`.
+  Only the same account, installation, build, engine and profile can retrieve it through
+  `/api/games/:id/legacy-cache`. The server validates the manifest and checks the stored
+  digest without running any Python. Uninstalling the game or removing the account clears
+  its entries. A new browser fetches the package during startup and keeps a local copy
+  after successful use. A failed or late download lets the engine compile normally.
+  The legacy log reports `compiledSource` as `server` or `local` on a hit.
   The local browser console logs `[renplay] startup` with cumulative milliseconds from runtime
   initialization to each milestone. `readyMs` ends at presplash dismissal. These times overlap.
 - **Reports one loading progress** that only goes up (`loadingProgress`). The engine and `game.zip`
