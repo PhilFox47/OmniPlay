@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { WEB_COMPAT } from '../pipeline/webcompat.js'
-import { LEGACY_LOCAL_FILE_COMPAT, WEB_BYTECODE_IMPORT } from '../pipeline/runtime-compat.js'
+import { LEGACY_LOCAL_FILE_COMPAT, WEB_BLUR_COMPAT, WEB_BYTECODE_IMPORT } from '../pipeline/runtime-compat.js'
 
 // Runs Renplay's `python early` block the way the engine does, with a Python in which
 // `sys.platform` is emscripten and a urllib3 shaped like the one Ren'Py 8.5 bundles.
@@ -110,6 +110,27 @@ it('loads a sourceless game package with relative imports during early initializ
     '    exec(textwrap.dedent(' + JSON.stringify(WEB_BYTECODE_IMPORT) + '), {"renpy": renpy, "sys": sys})',
     '    import game_package',
     '    assert game_package.VALUE == 42 and root not in sys.path',
+  ].join('\n')
+  expect(() => execFileSync('python3', ['-I', '-c', script])).not.toThrow()
+})
+
+it('preserves the sample radius of the WebGL blur and leaves unrelated shaders alone', () => {
+  const script = [
+    'import sys, textwrap, types',
+    'class ShaderPart:',
+    '    def __init__(self, name, **kwargs): self.parts = kwargs',
+    'for name in ("renpy", "renpy.gl2", "renpy.gl2.gl2shadercache"):',
+    '    sys.modules[name] = types.ModuleType(name)',
+    'sys.modules["renpy.gl2.gl2shadercache"].ShaderPart = ShaderPart',
+    'exec(textwrap.dedent(' + JSON.stringify(WEB_BLUR_COMPAT) + '), {"sys": sys})',
+    'source = "for (float i = 1.; i <= u_radius; i++) { color += texture2D(tex0, uv); }"',
+    'adapted = ShaderPart("saga.blur", fragment_300=source).parts["fragment_300"]',
+    'assert "omniplay_sample_0 < 128" in adapted and "if (!(i <= (u_radius))) break;" in adapted',
+    'assert adapted.count("texture2D") == 1',
+    'for name in ("renpy.blur", "saga.radial", "other.blur"):',
+    '    assert ShaderPart(name, fragment_300=source).parts["fragment_300"] == source',
+    'literal = source.replace("u_radius", "10.")',
+    'assert ShaderPart("saga.blur", fragment_300=literal).parts["fragment_300"] == literal',
   ].join('\n')
   expect(() => execFileSync('python3', ['-I', '-c', script])).not.toThrow()
 })

@@ -83,7 +83,8 @@ const LARGER = {
 // Check Android profile selection and idle image variants without delaying visible files.
 // Guard against stack overflow when packing thousands of streaming folders.
 // Check that Ren’Py can import a bytecode-only game package and its children.
-const TEST_LINES = 17421
+// Check that the WebGL blur keeps its radius and leaves other shaders alone.
+const TEST_LINES = 17442
 const TEST_ROOM = 100
 
 const problems = []

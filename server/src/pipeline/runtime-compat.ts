@@ -50,12 +50,72 @@ export const WEB_BYTECODE_IMPORT = `            # Ren'Py's importer looks for .p
             # The package's normal __path__ handles imports of its children.
             sys.meta_path.append(GameBytecodeFinder())`
 
+export const WEB_BLUR_COMPAT = `        # WebGL 1 requires constant loop limits. Only adapt simple ascending
+        # sample loops in custom blur shaders, not general GLSL programs.
+        import re
+        import renpy.gl2.gl2shadercache as shaders
+        shader_text_type = basestring if sys.version_info[0] == 2 else str
+        shader_init = shaders.ShaderPart.__init__
+        blur_loop = re.compile(
+            r"for\\s*\\(\\s*(float|int)\\s+(offset|i)\\s*=\\s*([^;]+);"
+            r"\\s*\\2\\s*(<=|<)\\s*([^;]+);\\s*(?:\\2\\s*\\+=\\s*([0-9]+(?:\\.[0-9]+)?)|\\2\\s*\\+\\+|\\+\\+\\s*\\2)\\s*\\)\\s*\\{"
+        )
+
+        number_literal = re.compile(r"^[-+]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)$")
+
+        def shader_compat(self, name, *args, **kwargs):
+            # The immediate caller is normally register_shader in the
+            # engine, not the game's script. Inspect a few caller frames.
+            legacy = sys.version_info[0] == 2
+            frame = sys._getframe(1) if legacy else None
+            blur_origin = False
+            for unused in range(8):
+                if frame is None:
+                    break
+                caller = frame.f_code.co_filename.replace(chr(92), "/").rsplit("/", 1)[-1]
+                if caller in ("01blur.rpy", "01blur.rpyc"):
+                    blur_origin = True
+                    break
+                frame = frame.f_back
+            legacy_blur = legacy and (blur_origin or "blur" in name.lower() or "gaussian" in name.lower())
+            if legacy_blur or name == "saga.blur":
+                count = [0]
+                def bounded(match):
+                    kind, variable, start, compare, end, step = match.groups()
+                    step = step or "1"
+                    if float(step) <= 0 or (kind == "int" and "." in step):
+                        return match.group(0)
+                    # Avoid rewriting loops whose bounds are already
+                    # literal constants. They need no compatibility fix.
+                    if number_literal.match(start.strip()) and number_literal.match(end.strip()):
+                        return match.group(0)
+                    index = "omniplay_sample_%d" % count[0]
+                    count[0] += 1
+                    # Evaluate the sample coordinate using a constant-loop
+                    # counter. Runtime radii still decide when to stop.
+                    return ("for (int %s = 0; %s < 128; ++%s) { "
+                            "%s %s = (%s) + %s(%s) * %s(%s); "
+                            "if (!(%s %s (%s))) break;" %
+                            (index, index, index, kind, variable, start, kind, index,
+                             kind, step, variable, compare, end))
+                for key in list(kwargs):
+                    value = kwargs[key]
+                    if key.startswith("fragment_") and isinstance(value, shader_text_type) and "texture2D" in value:
+                        kwargs[key] = blur_loop.sub(bounded, value)
+                if count[0]:
+                    print("[OmniPlay] Bounded WebGL blur sample loops: %s (%d)" % (name, count[0]))
+            return shader_init(self, name, *args, **kwargs)
+
+        shaders.ShaderPart.__init__ = shader_compat`
+
 export const RUNTIME_COMPAT = `# OmniPlay compatibility for older Ren'Py APIs and browser-only capabilities.
 python early:
     def _omniplay_compat():
         import sys
         if not renpy.emscripten:
             return
+
+${WEB_BLUR_COMPAT}
 
         if sys.version_info[0] == 3:
 ${WEB_BYTECODE_IMPORT}
@@ -202,59 +262,6 @@ ${LEGACY_LOCAL_FILE_COMPAT}
                 return restore_styles(backup)
 
             style_module.restore = restore_named_styles
-
-            # WebGL 1 requires constant loop limits. Only adapt simple ascending
-            # sample loops in custom blur shaders, not general GLSL programs.
-            import re
-            import renpy.gl2.gl2shadercache as shaders
-            shader_init = shaders.ShaderPart.__init__
-            blur_loop = re.compile(
-                r"for\\s*\\(\\s*(float|int)\\s+(offset|i)\\s*=\\s*([^;]+);"
-                r"\\s*\\2\\s*(<=|<)\\s*([^;]+);\\s*(?:\\2\\s*\\+=\\s*([0-9]+(?:\\.[0-9]+)?)|\\2\\s*\\+\\+|\\+\\+\\s*\\2)\\s*\\)\\s*\\{"
-            )
-
-            def shader_compat(self, name, *args, **kwargs):
-                # The immediate caller is normally register_shader in the
-                # engine, not the game's script. Inspect a few caller frames.
-                frame = sys._getframe(1)
-                blur_origin = False
-                for unused in range(8):
-                    if frame is None:
-                        break
-                    caller = frame.f_code.co_filename.replace(chr(92), "/").rsplit("/", 1)[-1]
-                    if caller in ("01blur.rpy", "01blur.rpyc"):
-                        blur_origin = True
-                        break
-                    frame = frame.f_back
-                if blur_origin or "blur" in name.lower() or "gaussian" in name.lower():
-                    count = [0]
-                    def bounded(match):
-                        kind, variable, start, compare, end, step = match.groups()
-                        step = step or "1"
-                        if float(step) <= 0 or (kind == "int" and "." in step):
-                            return match.group(0)
-                        # Avoid rewriting loops whose bounds are already
-                        # literal constants. They need no compatibility fix.
-                        if re.match(r"^[-+]?[0-9]+(?:\\.[0-9]+)?$", start.strip()) and re.match(r"^[-+]?[0-9]+(?:\\.[0-9]+)?$", end.strip()):
-                            return match.group(0)
-                        index = "omniplay_sample_%d" % count[0]
-                        count[0] += 1
-                        # Evaluate the sample coordinate using a constant-loop
-                        # counter. Runtime radii still decide when to stop.
-                        return ("for (int %s = 0; %s < 128; ++%s) { "
-                                "%s %s = (%s) + %s(%s) * %s(%s); "
-                                "if (!(%s %s (%s))) break;" %
-                                (index, index, index, kind, variable, start, kind, index,
-                                 kind, step, variable, compare, end))
-                    for key in list(kwargs):
-                        value = kwargs[key]
-                        if key.startswith("fragment_") and isinstance(value, basestring) and "texture2D" in value:
-                            kwargs[key] = blur_loop.sub(bounded, value)
-                    if count[0]:
-                        print("[OmniPlay] Bounded WebGL blur sample loops: %s (%d)" % (name, count[0]))
-                return shader_init(self, name, *args, **kwargs)
-
-            shaders.ShaderPart.__init__ = shader_compat
 
             # DDLC's legacy surface effects call the renderer's old two-argument
             # screenshot API. GL2Draw is a Cython type, so adapt the shared
