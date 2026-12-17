@@ -238,17 +238,19 @@ function memoryFs() {
 }
 
 /** Ren'Py's runtime for a person, started through Emscripten's preRun with a memory file system and the given fetch. */
-export function renpyRuntime({ userId, game = 'game', indexedDB, fetch, framed = true, saveProfile, compiled }: {
+export function renpyRuntime({ userId, game = 'game', indexedDB, fetch, framed = true, saveProfile, compiled, legacyBuild }: {
   userId: number
   game?: string
   indexedDB: any
   fetch: Fetch
   framed?: boolean
   saveProfile?: string
+  legacyBuild?: string
   compiled?: { storage: unknown; version: string; caches: { name: string; v: string }[] }
 }) {
   const page = browser(userId, game, fetch, framed)
   if (saveProfile) page.window.__renplay.saveProfile = saveProfile
+  if (legacyBuild) Object.assign(page.window.__renplay, { legacy: true, engineBase: '/engine/7.8.7/', build: legacyBuild })
   if (compiled) {
     page.window.caches = compiled.storage
     Object.assign(page.window.__renplay, { caches: compiled.caches, compiledVersion: compiled.version })

@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Reuse compiled scripts and analysis on this device when reopening Ren’Py 7 games.
+
 - Speed up repeat Ren’Py launches by reading compiled scripts together in the browser and preparing game files in parallel.
 
 - Let each person choose Auto, Phone, Tablet or Desktop for a Ren’Py game on this browser. Apply the screen variant on the next launch, keep touch and platform detection intact, and leave the automatic choice as the default.

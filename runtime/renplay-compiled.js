@@ -108,3 +108,126 @@ function prepareWasm(response, fetchPlain, mark) {
     return {}
   }
 }
+
+// The Python 2 shell extracts game.zip itself. Read ahead without delaying
+// startup, then restore synchronously between extraction and pyapp_runmain.
+// Keep generated Python code local to this account and separate from saves.
+function legacyCompiled(cfg, startup, mark, mkdirp) {
+  var key = JSON.stringify([cfg.userId, cfg.id, cfg.saveProfile || null])
+  var version = JSON.stringify([cfg.build, cfg.engineBase])
+  var paths = ['/game/cache/bytecode-27.rpyb', '/game/cache/pyanalysis.rpyb', '/game/cache/screens.rpyb']
+  var limit = 64 * 1024 * 1024
+  var pending = null
+  var extracted = false
+  var scriptsLoadedAt = 0
+  var enabled = !cfg.projectFiles && !!cfg.build && !!cfg.engineBase
+  startup.compiledSource = enabled ? 'cold' : 'disabled'
+  startup.compiledFiles = 0
+
+  function access(files) {
+    return new Promise(function (resolve, reject) {
+      var req = indexedDB.open('omniplay-legacy-compiled-v1', 1)
+      req.onupgradeneeded = function () { req.result.createObjectStore('games') }
+      req.onerror = function () { reject(req.error) }
+      req.onblocked = function () { reject(new Error('Cache unavailable')) }
+      req.onsuccess = function () {
+        var db = req.result
+        try {
+          var tx = db.transaction('games', files ? 'readwrite' : 'readonly')
+          var store = tx.objectStore('games')
+          var op = files ? store.put({ version: version, files: files }, key) : store.get(key)
+          tx.oncomplete = function () { resolve(op.result) }
+          tx.onabort = function () { reject(tx.error) }
+        } catch (e) { reject(e) }
+        db.close()
+      }
+    })
+  }
+
+  if (enabled) access().then(function (entry) {
+    mark('compiledMs')
+    if (!extracted && entry && entry.version === version && Array.isArray(entry.files)) pending = entry.files
+  }).catch(function () { startup.compiledSource = 'unavailable' })
+
+  function allowed(path) {
+    if (typeof path !== 'string') return false
+    if (paths.indexOf(path) >= 0) return true
+    if (!/^\/game\/.+\.rpyc$/i.test(path) || /\\|\0|\/(?:\.{0,2})\//.test(path)) return false
+    // Never replace a distributed compiled-only script.
+    try { return FS.isFile(FS.stat(path.slice(0, -1)).mode) } catch (e) { return false }
+  }
+
+  function printed(s) {
+    if (s.indexOf('Python loaded') === 0) mark('pythonMs')
+    if (s.indexOf('Extracting Story') === 0) mark('extractStartMs')
+    if (extracted || s.indexOf('Extracted in ') !== 0) return
+    extracted = true
+    mark('extractedMs')
+    try {
+      if (!pending || !pending.length) return
+      var size = 0
+      if (!pending.every(function (file) {
+        if (!file || !allowed(file.path) || Object.prototype.toString.call(file.data) !== '[object Uint8Array]' || !file.data.byteLength) return false
+        size += file.data.byteLength
+        return size <= limit
+      })) return
+      mkdirp('/game/cache')
+      pending.forEach(function (file) {
+        FS.writeFile(file.path, file.data)
+        startup.compiledFiles++
+      })
+      startup.compiledSource = 'local'
+    } catch (e) { console.warn('[renplay] legacy cache restore failed', e) }
+    finally {
+      pending = null
+      scriptsLoadedAt = Date.now()
+      mark('scriptsStartMs')
+    }
+  }
+
+  function save() {
+    if (!enabled || !extracted || startup.compiledSource !== 'cold') return
+    var files = [], size = 0
+    function add(path) {
+      try {
+        var bytes = FS.stat(path).size
+        if (!bytes || size + bytes > limit || !allowed(path)) return
+        files.push({ path: path, data: FS.readFile(path) })
+        size += bytes
+      } catch (e) {}
+    }
+    paths.forEach(add)
+    collectCompiledScripts(scriptsLoadedAt).forEach(function (entry) { add(entry[1]) })
+    if (files.length) access(files).then(function () {
+      console.log('[renplay] stored legacy compiled files', files.length)
+    }).catch(function () { console.warn('[renplay] legacy cache unavailable') })
+  }
+  return { printed: printed, save: save }
+}
+
+/** Scripts Ren'Py (re)compiled during this start, as cache names. */
+function collectCompiledScripts(scriptsLoadedAt) {
+  var out = []
+  var walk = function (dir, rel) {
+    var entries
+    try {
+      entries = FS.readdir(dir)
+    } catch (e) {
+      return
+    }
+    entries.forEach(function (n) {
+      if (n === '.' || n === '..' || (dir === '/game' && n === 'cache')) return
+      var full = dir + '/' + n
+      var st
+      try {
+        st = FS.stat(full)
+      } catch (e) {
+        return
+      }
+      if (FS.isDir(st.mode)) walk(full, rel + n + '/')
+      else if (/\.rpyc$/i.test(n) && +st.mtime >= scriptsLoadedAt) out.push(['rpyc/' + rel + n, full])
+    })
+  }
+  if (scriptsLoadedAt) walk('/game', '')
+  return out
+}

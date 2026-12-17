@@ -16,7 +16,7 @@ const SHARED = join(SERVER, 'shared')
 const MAX_LINES = 600
 const LARGER = {
   'selector/src/index.css': 2256,
-  'runtime/renplay-runtime.js': 1587, // Project checkpoint integration uses the existing boot, save queue and flush hooks.
+  'runtime/renplay-runtime.js': 1563, // Project checkpoint integration uses the existing boot, save queue and flush hooks.
   'server/src/art/store.ts': 839,
 }
 
@@ -76,7 +76,8 @@ const LARGER = {
 // Preserve coverage for predictive image caching, priority, deduplication, eviction, retry, and frame isolation.
 // Per-game and account-local screen variant isolation, including native touch preservation.
 // Exercise compiled file reuse, invalidation and recovery in the browser runtime.
-const TEST_LINES = 17166
+// Check Python 2 cache timing and account and build isolation.
+const TEST_LINES = 17195
 const TEST_ROOM = 100
 
 const problems = []

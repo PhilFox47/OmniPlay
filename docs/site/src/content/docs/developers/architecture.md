@@ -163,6 +163,11 @@ shares) injected. The server builds it at start and serves it at `/renplay/runti
   uploads them. Later starts skip the compile. The browser groups up to 64 MiB of compiled
   files into one local Cache Storage entry per game. Its version covers the build, engine and
   ordered file manifest. Missing or invalid bundles fall back to individual file requests.
+  Ren’Py 7 keeps its own local IndexedDB entry per account, game and save profile. After a
+  successful start it stores up to 64 MiB of Python 2 bytecode, analysis and compiled scripts
+  with matching source files. On the same build and engine the shell restores them after
+  extraction. Games with mutable project files skip this cache. A late or unavailable database
+  does not block startup. The legacy log reports `compiledSource` as `local` on a hit.
   The local browser console logs `[renplay] startup` with cumulative milliseconds from runtime
   initialization to each milestone. `readyMs` ends at presplash dismissal. These times overlap.
 - **Reports one loading progress** that only goes up (`loadingProgress`). The engine and `game.zip`

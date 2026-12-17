@@ -30,3 +30,30 @@ it('restores compiled files together, refreshes changed versions and ignores tru
   expect(await launch('2')).toBe(3)
   expect(await launch('2')).toBe(0)
 })
+
+it('restores Python 2 caches after extraction only for the same account and legacy build', async () => {
+  const indexedDB = sharedMirror()
+  const fetch = vi.fn(async () => Response.json({ saveDir: 'Game', files: [], lazy: [] }))
+  async function launch(userId = 1, legacyBuild = 'b1') {
+    const page = renpyRuntime({ userId, legacyBuild, fetch, indexedDB })
+    await page.boot()
+    await vi.waitFor(() => expect(page.runtime.startup.compiledMs).toBeDefined())
+    const fs = page.window.FS
+    expect(() => fs.stat('/game/cache/bytecode-27.rpyb')).toThrow()
+    fs.writeFile('/game/chapter.rpy', new Uint8Array([0]))
+    page.window.Module.print('Extracted in 1.2s')
+    return page
+  }
+  const first = await launch()
+  const files = ['cache/bytecode-27.rpyb', 'cache/pyanalysis.rpyb', 'cache/screens.rpyb', 'chapter.rpyc']
+  files.forEach((name, i) => first.window.FS.writeFile('/game/' + name, new Uint8Array([i])))
+  first.window.FS.writeFile('/game/other.rpyc', new Uint8Array([9]))
+  first.window.presplashEnd()
+  first.runDelayed(1000)
+  await vi.waitFor(() => expect(first.window.console.log).toHaveBeenCalledWith('[renplay] stored legacy compiled files', 4))
+  const second = await launch()
+  expect(second.runtime.startup.compiledSource).toBe('local')
+  files.forEach((name, i) => expect(Array.from(second.window.FS.readFile('/game/' + name))).toEqual([i]))
+  expect((await launch(2)).runtime.startup.compiledFiles).toBe(0)
+  expect((await launch(1, 'b2')).runtime.startup.compiledFiles).toBe(0)
+})

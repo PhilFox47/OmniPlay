@@ -13,7 +13,7 @@
 ;(function () {
   'use strict'
   if (!cfg.id) return
-  var startup = { zipCached: false }
+  var startup = cfg.legacy ? { legacy: true } : { zipCached: false }
   var began = Date.now()
   function mark(name) { if (startup[name] == null) startup[name] = Date.now() - began }
 
@@ -884,7 +884,8 @@
   var CACHE_RE = /^(bytecode-\d+|py3analysis|screens)\.rpyb$/
   var scriptsLoadedAt = 0
   var pyCaches = { files: {}, hashes: {} }
-  var cachesReady = loadCompiled(cfg, origFetch, pyCaches, hash, startup).then(function () { mark('compiledMs') })
+  var legacyCache = cfg.legacy && legacyCompiled(cfg, startup, mark, mkdirp)
+  var cachesReady = legacyCache ? Promise.resolve() : loadCompiled(cfg, origFetch, pyCaches, hash, startup).then(function () { mark('compiledMs') })
 
   function restoreCaches() {
     var names = Object.keys(pyCaches.files).filter(function (n) {
@@ -944,35 +945,8 @@
       })
   }
 
-  /** Scripts Ren'Py (re)compiled during this start, as cache names. */
-  function compiledScripts() {
-    var out = []
-    var walk = function (dir, rel) {
-      var entries
-      try {
-        entries = FS.readdir(dir)
-      } catch (e) {
-        return
-      }
-      entries.forEach(function (n) {
-        if (n === '.' || n === '..' || (dir === '/game' && n === 'cache')) return
-        var full = dir + '/' + n
-        var st
-        try {
-          st = FS.stat(full)
-        } catch (e) {
-          return
-        }
-        if (FS.isDir(st.mode)) walk(full, rel + n + '/')
-        else if (/\.rpyc$/i.test(n) && +st.mtime >= scriptsLoadedAt) out.push(['rpyc/' + rel + n, full])
-      })
-    }
-    if (scriptsLoadedAt) walk('/game', '')
-    return out
-  }
-
   function uploadCaches() {
-    var files = compiledScripts()
+    var files = collectCompiledScripts(scriptsLoadedAt)
     try {
       FS.readdir('/game/cache').forEach(function (n) {
         if (CACHE_RE.test(n)) files.push([n, '/game/cache/' + n])
@@ -1507,6 +1481,7 @@
     }
     var origPrint = Module.print
     Module.print = function (s) {
+      if (legacyCache && typeof s === 'string') legacyCache.printed(s)
       if (!cfg.legacy && typeof s === 'string' && s.indexOf('Loading script') === 0) {
         // Synchronous: Ren'Py reads the scripts only after this returns.
         try {
@@ -1532,7 +1507,8 @@
       padsReady()
       setTimeout(function () { installImageStreaming(3) }, 0)
       setTimeout(verifySaveDir, 500)
-      if (!cfg.legacy) setTimeout(uploadCaches, 10000)
+      if (legacyCache) setTimeout(legacyCache.save, 1000)
+      else setTimeout(uploadCaches, 10000)
     }
 
     var origProgress = window.progress
