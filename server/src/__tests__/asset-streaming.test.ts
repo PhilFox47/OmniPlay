@@ -9,6 +9,7 @@ type RequestState = { readyState: number; status: number; statusText: string }
 type Streaming = {
   depth: number
   warm(path: string, tick?: number): number
+  variants(paths: string[]): number
   warming(paths: string[]): number
   request(path: string, foreground: boolean): number
   restore(path: string, foreground: boolean): number
@@ -165,6 +166,39 @@ describe('smart image streaming', () => {
       expect(f.api.depth).toBe(depth)
       if ('connection' in nav && nav.connection.effectiveType === '3g') expect(f.api.snapshot().speculative).toBe(1)
       if (depth === 32) expect(f.api.warm('image')).toBe(0)
+      f.api.close()
+    }
+  })
+
+  it('keeps Android lookahead with coarse RAM or CPU reports and warms alternatives last', async () => {
+    for (const hardware of [{ deviceMemory: 4 }, { hardwareConcurrency: 2 }]) {
+      const f = frame({ userAgent: 'Android', ...hardware })
+      expect(f.api.snapshot()).toMatchObject({ depth: 160, queueLimit: 96 })
+      expect(f.api.variants(['a', 'b', 'c', 'c', '../unsafe'])).toBe(3)
+      f.api.request('visible', true)
+      f.api.warm('c', 1)
+      await f.wait(2)
+      expect(f.calls.map(c => c.path.split('/').pop())).toEqual(['visible', 'c'])
+      f.answer(0)
+      f.answer(1)
+      await f.wait(3)
+      expect(f.calls[2]!.path).toMatch(/a$/)
+      f.answer(2)
+      await f.wait(4)
+      f.answer(3)
+      await f.idle()
+      expect(f.api.restore('b', true)).toBe(1)
+      expect(f.api.snapshot()).toMatchObject({ variantBytes: 6, variantHits: 1 })
+      f.api.close()
+    }
+  })
+
+  it('skips extra alternatives outside Android, on small devices and on restricted connections', () => {
+    for (const nav of [{}, { userAgent: 'Android', deviceMemory: 2 },
+      { userAgent: 'Android', connection: { saveData: true } },
+      { userAgent: 'Android', connection: { effectiveType: '2g' } }]) {
+      const f = frame(nav)
+      expect(f.api.variants(['a', 'b'])).toBe(0)
       f.api.close()
     }
   })

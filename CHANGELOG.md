@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- On Android, preload more Ren’Py images when the browser reports limited hardware details. Related expressions can load while you read. Download the game log to check how often the image cache helped.
+
 - Preload more Ren’Py images while you read. OmniPlay adjusts downloads to your connection and prioritizes the new scene after a choice.
 - Open Ren’Py 7 games faster on a second device. OmniPlay shares compiled files between devices signed in to the same account.
 

@@ -80,7 +80,8 @@ const LARGER = {
 // Verify account-scoped legacy bundles, the upgrade path and a second device.
 // Protect mobile download priority and byte limits on chunked image responses.
 // Check long prediction windows, branch changes and foreground priority under load.
-const TEST_LINES = 17348
+// Check Android profile selection and idle image variants without delaying visible files.
+const TEST_LINES = 17382
 const TEST_ROOM = 100
 
 const problems = []

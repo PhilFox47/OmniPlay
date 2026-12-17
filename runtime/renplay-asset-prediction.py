@@ -68,6 +68,38 @@ def _omniplay_install_asset_prediction():
     def predicting_now():
         return bool(prediction_depth[0] or predict.predicting)
 
+    # Dynamic expressions can bypass statement prediction. Once a layer
+    # is used, check the manifest for a small alphabetic series in the same
+    # subfolder. Never walk the game or request guessed filenames.
+    variants_enabled = emscripten.run_script_int("window.__renplayAssetStreaming.variantsEnabled")
+    seen_groups = set()
+
+    def observe(path):
+        if not variants_enabled or renpy.config.predict_statements <= 0:
+            return
+        if renpy.config.file_open_callback or renpy.config.force_archives:
+            return
+        directory, _, filename = path.rpartition("/")
+        if "/" not in directory or not directory.lower().startswith("images/"):
+            return
+        stem, _, ext = filename.rpartition(".")
+        if ext.lower() not in ("png", "webp", "avif") or len(stem) != 1 or not ("a" <= stem.lower() <= "z"):
+            return
+        group = (directory, ext, stem.isupper())
+        if group in seen_groups or len(seen_groups) >= 32:
+            return
+        seen_groups.add(group)
+        alphabet = "abcdefghijklmnopqrstuvwxyz"
+        if stem.isupper():
+            alphabet = alphabet.upper()
+        paths = []
+        for letter in alphabet:
+            name = directory + "/" + letter + "." + ext
+            if name != path and is_image(name) and not os.path.isfile(os.path.join(renpy.config.gamedir, name)):
+                paths.append(name)
+        if len(paths) >= 2:
+            js_int("variants", paths)
+
     def preload(image):
         # Ask Ren'Py first, preserving its cache and prediction rules.
         try:
@@ -120,6 +152,7 @@ def _omniplay_install_asset_prediction():
             if not predicting_now():
                 try:
                     for path in pending.pop(image, ()):
+                        observe(path)
                         emscripten.run_script("window.__renplayAssetStreaming.promote(%s)" % json.dumps(path, ensure_ascii=True))
                 except Exception:
                     pass
@@ -134,7 +167,13 @@ def _omniplay_install_asset_prediction():
         # would catch DownloadNeeded and decode a pixelated placeholder.
         if is_image(name) and not renpy.config.force_archives:
             try:
-                if js_int("restore", name, not predicting_now()):
+                visible = not predicting_now()
+                if visible:
+                    try:
+                        observe(name)
+                    except Exception:
+                        pass
+                if js_int("restore", name, visible):
                     stream = loader.load_from_filesystem(name)
                     if stream is not None:
                         # Keep the engine's own expiry mechanism for MEMFS.

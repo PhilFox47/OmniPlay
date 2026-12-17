@@ -1378,14 +1378,14 @@
         break
       case 'renplay:download-log':
         try {
-          var blob = new Blob([cfg.legacy ? legacyLogFiles().text : FS.readFile('/log.txt')], { type: 'text/plain' })
+          var gameLog = cfg.legacy ? legacyLogFiles().text : FS.readFile('/log.txt')
+          var assets = JSON.stringify(window.__renplayRuntime.assets())
+          var blob = new Blob([gameLog, '\n[omniplay] images ', assets, '\n'], { type: 'text/plain' })
           var a = document.createElement('a')
           a.href = URL.createObjectURL(blob)
           a.download = cfg.id + '-log.txt'
           a.click()
-          setTimeout(function () {
-            URL.revokeObjectURL(a.href)
-          }, 1000)
+          setTimeout(function () { URL.revokeObjectURL(a.href) }, 1000)
         } catch (e) {
           // Ren'Py writes its log as it starts: say there is none yet rather than do nothing.
           post('download-log', { ok: false })

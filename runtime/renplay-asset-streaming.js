@@ -6,7 +6,8 @@
 function renpyAssetStreaming(options) {
   var MiB = 1024 * 1024
   var nav = options.navigator || {}
-  var mobile = /Android|iPhone|iPad|iPod/i.test(nav.userAgent || '') ||
+  var android = /Android/i.test(nav.userAgent || '')
+  var mobile = android || /iPhone|iPad|iPod/i.test(nav.userAgent || '') ||
     (nav.maxTouchPoints > 1 && /Mac/i.test(nav.platform || ''))
   var connection = nav.connection || {}
   var restricted = connection.saveData || /^(slow-2g|2g)$/.test(connection.effectiveType || '')
@@ -16,7 +17,10 @@ function renpyAssetStreaming(options) {
   var capable = !lowMemory && (!mobile || nav.hardwareConcurrency >= 4 || nav.deviceMemory >= 6)
   // Look ahead in script order. This window is independent of the number
   // of simultaneous transfers and only stores compressed image files.
-  var deep = capable && !restricted
+  // Android browsers may round RAM down or omit it and limit the CPU
+  // count. Separate the lookahead decision from the byte budget.
+  var androidBuffer = android && !restricted && (!nav.deviceMemory || nav.deviceMemory > 2)
+  var deep = (capable || androidBuffer) && !restricted
   var depth = restricted ? 32 : deep ? (mobile ? 160 : 256) : constrained ? 48 : 64
   var queueLimit = deep ? (mobile ? 96 : 160) : 24
   var memory = constrained ? 64 : 256
@@ -34,7 +38,7 @@ function renpyAssetStreaming(options) {
   var generation = null, rank = 0
   var cache = new Map(), tasks = new Map(), requests = new Map(), cooldown = new Map()
   var bytes = 0, active = 0, activeSpec = 0, nextId = 1, closed = false
-  var counters = { predictions: 0, downloads: 0, bytes: 0, cacheHits: 0, prefetchedHits: 0, misses: 0, retries: 0, failures: 0, deduplicated: 0 }
+  var counters = { variantBytes: 0, variantHits: 0, latePredictions: 0, predictions: 0, downloads: 0, bytes: 0, cacheHits: 0, prefetchedHits: 0, misses: 0, retries: 0, failures: 0, deduplicated: 0 }
 
   function valid(path) {
     return typeof path === 'string' && path.length > 0 && path.length <= 4096 &&
@@ -54,11 +58,11 @@ function renpyAssetStreaming(options) {
     return entry
   }
 
-  function remember(path, data, predicted) {
+  function remember(path, data, predicted, variant) {
     if (!data.byteLength || data.byteLength > maxFile) return
     var prev = cache.get(path)
     if (prev) { bytes -= prev.data.byteLength; cache.delete(path) }
-    cache.set(path, { data: data, predicted: predicted })
+    cache.set(path, { data: data, predicted: predicted, variant: variant })
     bytes += data.byteLength
     while (bytes > budget || cache.size > 1024) {
       var oldest = cache.keys().next().value
@@ -69,6 +73,7 @@ function renpyAssetStreaming(options) {
 
   function touch(entry) {
     counters.cacheHits++
+    if (entry.variant) { counters.variantHits++; entry.variant = false }
     if (entry.predicted) { counters.prefetchedHits++; entry.predicted = false }
   }
 
@@ -96,7 +101,11 @@ function renpyAssetStreaming(options) {
     if (closed || !valid(path)) return 0
     var entry = hit(path)
     if (!entry) {
-      if (foreground) { counters.misses++; promote(path) }
+      if (foreground) {
+        counters.misses++
+        if (tasks.has(path)) counters.latePredictions++
+        promote(path)
+      }
       return 0
     }
     try {
@@ -121,6 +130,24 @@ function renpyAssetStreaming(options) {
     return job
   }
 
+  // These optional alternatives only fill otherwise idle time. Predictions
+  // can take over a queued variant without downloading it twice.
+  function variants(paths) {
+    if (closed || !androidBuffer || counters.variantBytes >= 24 * MiB) return 0
+    var count = 0, added = 0
+    tasks.forEach(function (job) { if (job.variant) count++ })
+    paths.slice(0, 25).forEach(function (path) {
+      if (count >= 32 || !valid(path) || cache.has(path) || tasks.has(path)) return
+      if ((cooldown.get(path) || 0) > Date.now()) return
+      makeJob(path, false).variant = true
+      count++
+      added++
+    })
+    // Let the synchronous loader request its visible image first.
+    if (added) options.delay(pump, 0)
+    return added
+  }
+
   function warm(path, tick) {
     if (closed || !speculative || !valid(path) || hit(path)) return 0
     if ((cooldown.get(path) || 0) > Date.now()) return 0
@@ -128,12 +155,12 @@ function renpyAssetStreaming(options) {
     // paths in Ren'Py order without restarting transfers or dropping demands.
     if (generation !== tick) { generation = tick; rank = 0 }
     var existing = tasks.get(path)
-    if (existing && (existing.state !== 'queued' || existing.foreground || existing.ids.length || existing.tick === tick)) return 0
+    if (existing && (existing.state !== 'queued' || existing.foreground || existing.ids.length || (!existing.variant && existing.tick === tick))) return 0
     var job = existing
     if (!job) {
       var waiting = 0, stale = null
       tasks.forEach(function (other) {
-        if (other.foreground || other.state !== 'queued' || other.ids.length) return
+        if (other.variant || other.foreground || other.state !== 'queued' || other.ids.length) return
         waiting++
         if (other.tick !== tick && (!stale || other.rank > stale.rank)) stale = other
       })
@@ -144,6 +171,7 @@ function renpyAssetStreaming(options) {
       counters.predictions++
       job = makeJob(path, false)
     }
+    job.variant = false
     job.tick = tick
     job.rank = rank++
     job.created = Date.now()
@@ -195,7 +223,7 @@ function renpyAssetStreaming(options) {
   }
 
   function next() {
-    var foreground = null, nativePrediction = null, prediction = null
+    var foreground = null, nativePrediction = null, prediction = null, variant = null
     tasks.forEach(function (job, path) {
       if (job.state !== 'queued') return
       if (!job.foreground && !job.ids.length && Date.now() - job.created > 12000) {
@@ -204,12 +232,18 @@ function renpyAssetStreaming(options) {
       }
       if (job.foreground && !foreground) foreground = job
       else if (!job.foreground && job.ids.length && !nativePrediction) nativePrediction = job
+      else if (job.variant && !job.foreground && !job.ids.length) {
+        if (counters.variantBytes >= 24 * MiB) tasks.delete(path)
+        else if (!variant) variant = job
+      }
       else if (!job.foreground && !job.ids.length && (!prediction ||
         (job.tick === generation && (prediction.tick !== generation || job.rank < prediction.rank)))) prediction = job
     })
     // Keep at least one slot for demands. If data saving is enabled, native
     // prediction requests still need to finish, but no extra warmups run.
-    return foreground || (activeSpec < Math.max(1, speculative) && active < parallel - 1 ? nativePrediction || prediction : null)
+    if (foreground) return foreground
+    if (activeSpec >= Math.max(1, speculative) || active >= parallel - 1) return null
+    return nativePrediction || prediction || (active === 0 ? variant : null)
   }
 
   function pump() {
@@ -241,7 +275,7 @@ function renpyAssetStreaming(options) {
       return
     }
     counters.failures++
-    if (!job.ids.length) {
+    if (!job.ids.length && !(job.variant && err.tooLarge)) {
       cooldown.delete(job.path)
       cooldown.set(job.path, Date.now() + 15000)
       if (cooldown.size > 256) cooldown.delete(cooldown.keys().next().value)
@@ -276,8 +310,9 @@ function renpyAssetStreaming(options) {
       // Only additional warmups are size-limited. An engine request must
       // retain the ability to load an unusually large image.
       var len = Number(response.headers.get('content-length'))
+      var limit = job.variant ? Math.min(MiB, maxFile, 24 * MiB - counters.variantBytes) : maxFile
       var streamable = response.body && response.body.getReader
-      if (!job.ids.length && ((!len && !streamable) || len > maxFile)) {
+      if (!job.ids.length && ((!len && !streamable) || len > limit)) {
         control.abort()
         var tooLarge = new Error('Speculative image exceeds the byte limit')
         tooLarge.tooLarge = true
@@ -293,7 +328,7 @@ function renpyAssetStreaming(options) {
             return data.buffer
           }
           loaded += part.value.byteLength
-          if (!job.ids.length && loaded > maxFile) {
+          if (!job.ids.length && loaded > limit) {
             reader.cancel().catch(function () {})
             var error = new Error('Speculative image exceeds the byte limit')
             error.tooLarge = true
@@ -311,7 +346,9 @@ function renpyAssetStreaming(options) {
       var elapsed = Date.now() - started
       if (!restricted && elapsed < 600) speculative = Math.min(ceiling, speculative + 1)
       if (!restricted && elapsed > 1800) speculative = Math.max(1, speculative - 1)
-      remember(job.path, data, !job.ids.length)
+      var alternative = job.variant && !job.ids.length
+      if (alternative) counters.variantBytes += data.byteLength
+      remember(job.path, data, !job.ids.length, alternative)
       if (job.ids.length) write(job.path, data)
       complete(job, 200, 'OK')
     }).catch(function (err) {
@@ -333,6 +370,8 @@ function renpyAssetStreaming(options) {
 
   return {
     depth: depth,
+    variantsEnabled: androidBuffer ? 1 : 0,
+    variants: variants,
     warm: warm,
     warming: warming,
     request: request,
@@ -346,7 +385,7 @@ function renpyAssetStreaming(options) {
       return Object.assign({}, counters, {
         cacheBytes: bytes, cacheEntries: cache.size, budget: budget, active: active,
         speculative: speculative, queued: Math.max(0, tasks.size - active), depth: depth,
-        queueLimit: queueLimit, buffered: buffered,
+        queueLimit: queueLimit, buffered: buffered, variantsEnabled: androidBuffer,
       })
     },
     close: close,

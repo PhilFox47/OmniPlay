@@ -152,12 +152,19 @@ shares) injected. The server builds it at start and serves it at `/renplay/runti
   gives current images priority, joins requests for the same file, and retries transient failures.
   With the default game setting, capable phones and tablets look ahead up to 160 script
   statements and queue up to 96 extra images. Desktops can reach 256 statements and 160
-  queued images. Devices reporting at most 4 GiB of RAM and phones without enough hardware
-  information use a smaller window. A new prediction pass prioritizes its own paths over
+  queued images. Android uses the larger mobile window even when hardware information
+  is missing or rounded to 4 GiB, keeping a 64 MiB image budget in these cases. Android
+  devices reporting at most 2 GiB and other devices reporting at most 4 GiB use a
+  smaller window. A new prediction pass prioritizes its own paths over
   older queued guesses so a choice can redirect the buffer without restarting downloads.
   Fast responses allow up to four speculative transfers on mobile or five on desktop.
   Slow transfers reduce concurrency. One slot stays available for an unexpected draw.
   Data Saver and 2G disable extra prefetching. Game-specific prediction settings still win.
+  On Android with the larger window, the first use of a layer such as `images/actor/a.png`
+  can also warm other single-letter images in the same folder and format. The adapter
+  requires at least two alternatives in the remote manifest. These downloads start only
+  while idle, one at a time, with a 1 MiB file limit and a 24 MiB session budget for
+  completed alternatives. The adapter skips custom loaders and disabled prediction.
   Responses without a length are streamed under the same byte cap when a reader is available.
   During optional texture preload, the adapter skips decoding a placeholder for an image
   still being prefetched. Real draws always go through the engine, even on a miss.
@@ -168,6 +175,9 @@ shares) injected. The server builds it at start and serves it at `/renplay/runti
   `window.__renplayRuntime.assets()` reports local cache, network, prediction and retry counters.
   The `buffered` counter counts prefetched original files still awaiting their first engine
   read. This excludes images already decoded by Ren’Py and cannot measure visible frames.
+  Downloaded game logs include this snapshot under `[omniplay] images`. `latePredictions`
+  counts misses with a pending transfer. `variantHits` counts first reads from the
+  alternative cache. The snapshot contains no file names or game state.
 - **Keeps `~/.renpy` in memory** and syncs every write to the server (`/api/saves`). Other games'
   save folders are fetched on demand, which is how sequels find the previous season's saves.
 - **Restores compiled caches**: Python bytecode before the engine starts, and scripts that Ren'Py
