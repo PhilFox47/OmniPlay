@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { WEB_COMPAT } from '../pipeline/webcompat.js'
-import { LEGACY_LOCAL_FILE_COMPAT } from '../pipeline/runtime-compat.js'
+import { LEGACY_LOCAL_FILE_COMPAT, WEB_BYTECODE_IMPORT } from '../pipeline/runtime-compat.js'
 
 // Runs Renplay's `python early` block the way the engine does, with a Python in which
 // `sys.platform` is emscripten and a urllib3 shaped like the one Ren'Py 8.5 bundles.
@@ -90,6 +90,26 @@ it('names only loose game streams without replacing them or changing loader prec
     '    assert adapted("unknown") is None',
     '    assert all(not hasattr(adapted(n), "name") for n in ("outside", "missing", "remote"))',
     '    assert not hasattr(after("archive"), "name")',
+  ].join('\n')
+  expect(() => execFileSync('python3', ['-I', '-c', script])).not.toThrow()
+})
+
+it('loads a sourceless game package with relative imports during early initialization', () => {
+  const script = [
+    'import importlib.util, pathlib, py_compile, sys, tempfile, textwrap, types',
+    'with tempfile.TemporaryDirectory() as root:',
+    '    package = pathlib.Path(root) / "game_package"',
+    '    package.mkdir()',
+    '    for name, body in [("__init__", "from .child import VALUE"), ("child", "VALUE = 42")]:',
+    '        source = package / (name + ".py")',
+    '        source.write_text(body)',
+    '        py_compile.compile(str(source), str(package / (name + ".pyc")), doraise=True)',
+    '        source.unlink()',
+    '    assert importlib.util.find_spec("game_package") is None',
+    '    renpy = types.SimpleNamespace(config=types.SimpleNamespace(gamedir=root))',
+    '    exec(textwrap.dedent(' + JSON.stringify(WEB_BYTECODE_IMPORT) + '), {"renpy": renpy, "sys": sys})',
+    '    import game_package',
+    '    assert game_package.VALUE == 42 and root not in sys.path',
   ].join('\n')
   expect(() => execFileSync('python3', ['-I', '-c', script])).not.toThrow()
 })

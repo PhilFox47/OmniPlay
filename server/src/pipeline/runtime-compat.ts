@@ -29,12 +29,36 @@ export const LEGACY_LOCAL_FILE_COMPAT = `            # Preserve the SDL stream i
             if filesystem_open in callbacks:
                 callbacks[callbacks.index(filesystem_open)] = named_local_file`
 
+export const WEB_BYTECODE_IMPORT = `            # Ren'Py's importer looks for .py sources. Some games ship only
+            # loose .pyc after OmniPlay splits their archives. Let CPython
+            # validate and load those files using its normal bytecode loader.
+            import os
+            from importlib.machinery import PathFinder, SourcelessFileLoader
+
+            game_root = os.path.realpath(renpy.config.gamedir)
+
+            class GameBytecodeFinder(object):
+                def find_spec(self, fullname, path=None, target=None):
+                    if path is not None:
+                        return None
+                    spec = PathFinder.find_spec(fullname, [game_root])
+                    if spec is not None and isinstance(spec.loader, SourcelessFileLoader):
+                        return spec
+                    return None
+
+            # Source imports and installed Python modules keep precedence.
+            # The package's normal __path__ handles imports of its children.
+            sys.meta_path.append(GameBytecodeFinder())`
+
 export const RUNTIME_COMPAT = `# OmniPlay compatibility for older Ren'Py APIs and browser-only capabilities.
 python early:
     def _omniplay_compat():
         import sys
         if not renpy.emscripten:
             return
+
+        if sys.version_info[0] == 3:
+${WEB_BYTECODE_IMPORT}
 
         if sys.version_info[0] == 2:
             import renpy.display.accelerator as accelerator

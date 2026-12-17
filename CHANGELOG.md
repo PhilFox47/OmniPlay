@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Fix startup for Ren’Py 8 games that ship Python packages as bytecode only.
+
 - Fix a server crash when installing Ren’Py games with thousands of asset folders.
 
 - On Android, preload more Ren’Py images when the browser reports limited hardware details. Related expressions can load while you read. Download the game log to check how often the image cache helped.
