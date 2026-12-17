@@ -86,12 +86,12 @@ def _omniplay_install_asset_prediction():
                 path = resolve(name)
                 if path is not None and path not in names:
                     names.append(path)
-                    js_int("warm", path)
+                    js_int("warm", path, getattr(cache, "time", 0))
                     if len(names) >= 8:
                         break
             if names:
                 pending[image] = names
-                while len(pending) > 128:
+                while len(pending) > max(128, target):
                     pending.popitem(last=False)
         except Exception:
             # Prediction is optional, including on custom image implementations.
@@ -179,7 +179,7 @@ def _omniplay_install_asset_prediction():
     # Both supported runtimes default to 32. Respect other game settings,
     # including disabled prediction, rather than overriding every title.
     target = emscripten.run_script_int("window.__renplayAssetStreaming.depth")
-    if target not in (32, 48, 64):
+    if target not in (32, 48, 64, 160, 256):
         return False
 
     at = callbacks.index(remote)

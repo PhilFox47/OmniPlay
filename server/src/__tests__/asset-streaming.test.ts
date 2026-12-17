@@ -8,7 +8,7 @@ const source = readFileSync(new URL('../../../runtime/renplay-asset-streaming.js
 type RequestState = { readyState: number; status: number; statusText: string }
 type Streaming = {
   depth: number
-  warm(path: string): number
+  warm(path: string, tick?: number): number
   warming(paths: string[]): number
   request(path: string, foreground: boolean): number
   restore(path: string, foreground: boolean): number
@@ -131,6 +131,42 @@ describe('smart image streaming', () => {
     await f.idle()
     expect(f.api.warming(['intro', 'face'])).toBe(0)
     f.api.close()
+  })
+
+  it('buffers a long mobile sequence, then prioritizes a new branch and immediate draws', async () => {
+    const f = frame({ userAgent: 'Android', deviceMemory: 8, connection: { effectiveType: '4g' } })
+    for (let i = 0; i < 98; i++) expect(f.api.warm(String(i), 1)).toBe(1)
+    expect(f.api.warm('overflow', 1)).toBe(0)
+    await f.wait(2)
+    expect(f.api.snapshot()).toMatchObject({ depth: 160, queued: 96, active: 2 })
+    f.api.warm('50', 2)
+    expect(f.api.warm('branch', 2)).toBe(1)
+    f.answer(0)
+    await f.wait(4)
+    expect(f.calls.slice(2).map(c => c.path.split('/').pop())).toEqual(['50', 'branch'])
+    f.answer(1)
+    await f.wait(6)
+    f.api.request('visible', true)
+    await f.wait(7)
+    expect(f.calls[6]!.path).toMatch(/visible$/)
+    expect(f.api.snapshot()).toMatchObject({ buffered: 2, speculative: 4, active: 5 })
+    expect(f.api.restore('0', true)).toBe(1)
+    expect(f.api.snapshot().buffered).toBe(1)
+    f.api.close()
+    await f.idle()
+  })
+
+  it('uses device limits for depth and starts cautiously on estimated 3G', () => {
+    for (const [nav, depth] of [
+      [{ deviceMemory: 8 }, 256], [{ deviceMemory: 4 }, 48],
+      [{ connection: { effectiveType: '3g' } }, 256], [{ connection: { effectiveType: '2g' } }, 32],
+    ] as const) {
+      const f = frame(nav)
+      expect(f.api.depth).toBe(depth)
+      if ('connection' in nav && nav.connection.effectiveType === '3g') expect(f.api.snapshot().speculative).toBe(1)
+      if (depth === 32) expect(f.api.warm('image')).toBe(0)
+      f.api.close()
+    }
   })
 
   it('buffers streamed predictions without a content length only up to the byte limit', async () => {

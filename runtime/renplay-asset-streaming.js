@@ -8,17 +8,30 @@ function renpyAssetStreaming(options) {
   var nav = options.navigator || {}
   var mobile = /Android|iPhone|iPad|iPod/i.test(nav.userAgent || '') ||
     (nav.maxTouchPoints > 1 && /Mac/i.test(nav.platform || ''))
-  var constrained = mobile || (nav.deviceMemory > 0 && nav.deviceMemory <= 4)
   var connection = nav.connection || {}
   var restricted = connection.saveData || /^(slow-2g|2g)$/.test(connection.effectiveType || '')
-  var budget = options.budget || (constrained ? (nav.deviceMemory >= 6 ? 128 : 64) : 256) * MiB
-  var maxFile = Math.min(budget, (constrained ? 8 : 16) * MiB)
-  var parallel = constrained ? 3 : 4
-  // Start conservatively on unknown mobile links. A successful transfer
-  // opens a second lane for layers of the same scene, even without NetworkInformation.
   var slow = connection.effectiveType === '3g'
-  var speculative = restricted ? 0 : slow ? 1 : constrained ? (connection.effectiveType === '4g' ? 2 : 1) : 3
-  var depth = restricted ? 32 : constrained ? 48 : 64
+  var lowMemory = nav.deviceMemory > 0 && nav.deviceMemory <= 4
+  var constrained = mobile || lowMemory
+  var capable = !lowMemory && (!mobile || nav.hardwareConcurrency >= 4 || nav.deviceMemory >= 6)
+  // Look ahead in script order. This window is independent of the number
+  // of simultaneous transfers and only stores compressed image files.
+  var deep = capable && !restricted
+  var depth = restricted ? 32 : deep ? (mobile ? 160 : 256) : constrained ? 48 : 64
+  var queueLimit = deep ? (mobile ? 96 : 160) : 24
+  var memory = constrained ? 64 : 256
+  if (deep && nav.deviceMemory >= 6) memory = mobile ? 192 : 384
+  var budget = options.budget || memory * MiB
+  var maxFile = Math.min(budget, (constrained ? 8 : 16) * MiB)
+  // Leave room for an unexpected draw even on a six-connection HTTP/1 origin.
+  var ceiling = deep ? (mobile ? 4 : 5) : constrained ? 2 : 3
+  var parallel = ceiling + 1
+  // The estimate can say 3G even on a LAN. Start with one transfer and
+  // use the actual response times for the rest of the session.
+  var speculative = constrained ? (connection.effectiveType === '4g' ? 2 : 1) : 3
+  if (slow) speculative = 1
+  if (restricted) speculative = 0
+  var generation = null, rank = 0
   var cache = new Map(), tasks = new Map(), requests = new Map(), cooldown = new Map()
   var bytes = 0, active = 0, activeSpec = 0, nextId = 1, closed = false
   var counters = { predictions: 0, downloads: 0, bytes: 0, cacheHits: 0, prefetchedHits: 0, misses: 0, retries: 0, failures: 0, deduplicated: 0 }
@@ -108,14 +121,32 @@ function renpyAssetStreaming(options) {
     return job
   }
 
-  function warm(path) {
-    if (closed || !speculative || !valid(path) || cache.has(path) || tasks.has(path)) return 0
+  function warm(path, tick) {
+    if (closed || !speculative || !valid(path) || hit(path)) return 0
     if ((cooldown.get(path) || 0) > Date.now()) return 0
-    var waiting = 0
-    tasks.forEach(function (job) { if (!job.foreground && job.state === 'queued' && !job.ids.length) waiting++ })
-    if (waiting >= 24) return 0
-    counters.predictions++
-    makeJob(path, false)
+    // A choice or jump can change the whole forecast. Prefer this tick's
+    // paths in Ren'Py order without restarting transfers or dropping demands.
+    if (generation !== tick) { generation = tick; rank = 0 }
+    var existing = tasks.get(path)
+    if (existing && (existing.state !== 'queued' || existing.foreground || existing.ids.length || existing.tick === tick)) return 0
+    var job = existing
+    if (!job) {
+      var waiting = 0, stale = null
+      tasks.forEach(function (other) {
+        if (other.foreground || other.state !== 'queued' || other.ids.length) return
+        waiting++
+        if (other.tick !== tick && (!stale || other.rank > stale.rank)) stale = other
+      })
+      if (waiting >= queueLimit) {
+        if (!stale) return 0
+        tasks.delete(stale.path)
+      }
+      counters.predictions++
+      job = makeJob(path, false)
+    }
+    job.tick = tick
+    job.rank = rank++
+    job.created = Date.now()
     pump()
     return 1
   }
@@ -173,7 +204,8 @@ function renpyAssetStreaming(options) {
       }
       if (job.foreground && !foreground) foreground = job
       else if (!job.foreground && job.ids.length && !nativePrediction) nativePrediction = job
-      else if (!job.foreground && !prediction) prediction = job
+      else if (!job.foreground && !job.ids.length && (!prediction ||
+        (job.tick === generation && (prediction.tick !== generation || job.rank < prediction.rank)))) prediction = job
     })
     // Keep at least one slot for demands. If data saving is enabled, native
     // prediction requests still need to finish, but no extra warmups run.
@@ -276,7 +308,9 @@ function renpyAssetStreaming(options) {
       if (closed) return
       counters.bytes += data.byteLength
       if (!data.byteLength) throw new Error('Empty image')
-      if (!restricted && (constrained || slow) && Date.now() - started < 600) speculative = 2
+      var elapsed = Date.now() - started
+      if (!restricted && elapsed < 600) speculative = Math.min(ceiling, speculative + 1)
+      if (!restricted && elapsed > 1800) speculative = Math.max(1, speculative - 1)
       remember(job.path, data, !job.ids.length)
       if (job.ids.length) write(job.path, data)
       complete(job, 200, 'OK')
@@ -306,7 +340,15 @@ function renpyAssetStreaming(options) {
     promote: promote,
     release: release,
     status: function (id) { return requests.get(id) || { readyState: 4, status: 0, statusText: 'Image request released' } },
-    snapshot: function () { return Object.assign({}, counters, { cacheBytes: bytes, cacheEntries: cache.size, budget: budget, active: active, speculative: speculative, queued: Math.max(0, tasks.size - active), depth: depth }) },
+    snapshot: function () {
+      var buffered = 0
+      cache.forEach(function (entry) { if (entry.predicted) buffered++ })
+      return Object.assign({}, counters, {
+        cacheBytes: bytes, cacheEntries: cache.size, budget: budget, active: active,
+        speculative: speculative, queued: Math.max(0, tasks.size - active), depth: depth,
+        queueLimit: queueLimit, buffered: buffered,
+      })
+    },
     close: close,
   }
 }

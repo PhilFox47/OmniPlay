@@ -7,7 +7,7 @@ release notes say what).
 
 ## [Unreleased]
 
-- See fewer pixelated images when scenes change in Ren’Py games. Phones and tablets can preload two images at once.
+- Preload more Ren’Py images while you read. OmniPlay adjusts downloads to your connection and prioritizes the new scene after a choice.
 - Open Ren’Py 7 games faster on a second device. OmniPlay shares compiled files between devices signed in to the same account.
 
 - Reuse compiled scripts and analysis on this device when reopening Ren’Py 7 games.

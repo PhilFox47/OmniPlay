@@ -150,18 +150,24 @@ shares) injected. The server builds it at start and serves it at `/renplay/runti
   `runtime/renplay-asset-prediction.py` extends the existing image prediction on supported
   Ren’Py 7 and 8 loaders. `runtime/renplay-asset-streaming.js` starts bounded speculative downloads,
   gives current images priority, joins requests for the same file, and retries transient failures.
-  Phones and tablets start with one speculative transfer on unknown links and allow two
-  after a transfer under 600 ms. Fast mobile links start at two and desktops can use three.
-  At least one slot stays free for demand. Data Saver and 2G disable extra prefetching.
+  With the default game setting, capable phones and tablets look ahead up to 160 script
+  statements and queue up to 96 extra images. Desktops can reach 256 statements and 160
+  queued images. Devices reporting at most 4 GiB of RAM and phones without enough hardware
+  information use a smaller window. A new prediction pass prioritizes its own paths over
+  older queued guesses so a choice can redirect the buffer without restarting downloads.
+  Fast responses allow up to four speculative transfers on mobile or five on desktop.
+  Slow transfers reduce concurrency. One slot stays available for an unexpected draw.
+  Data Saver and 2G disable extra prefetching. Game-specific prediction settings still win.
   Responses without a length are streamed under the same byte cap when a reader is available.
   During optional texture preload, the adapter skips decoding a placeholder for an image
   still being prefetched. Real draws always go through the engine, even on a miss.
-  The in-frame LRU stores only compressed original image bytes (64 to 256 MiB depending on device).
+  The in-frame LRU stores only compressed original image bytes (64 to 384 MiB depending on device).
   Cache hits restore missing image files before the native loader needs a placeholder. Ren’Py
   retains ownership of texture decoding, cache invalidation and file expiry. Audio, saves and
   HTTP no-store policy are unchanged. Prediction is optional, with no scene wait and no rebuild.
   `window.__renplayRuntime.assets()` reports local cache, network, prediction and retry counters.
-  These measure resource requests and not the number of pixelated frames seen on screen.
+  The `buffered` counter counts prefetched original files still awaiting their first engine
+  read. This excludes images already decoded by Ren’Py and cannot measure visible frames.
 - **Keeps `~/.renpy` in memory** and syncs every write to the server (`/api/saves`). Other games'
   save folders are fetched on demand, which is how sequels find the previous season's saves.
 - **Restores compiled caches**: Python bytecode before the engine starts, and scripts that Ren'Py

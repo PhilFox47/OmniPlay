@@ -79,7 +79,8 @@ const LARGER = {
 // Check Python 2 cache timing and account and build isolation.
 // Verify account-scoped legacy bundles, the upgrade path and a second device.
 // Protect mobile download priority and byte limits on chunked image responses.
-const TEST_LINES = 17312
+// Check long prediction windows, branch changes and foreground priority under load.
+const TEST_LINES = 17348
 const TEST_ROOM = 100
 
 const problems = []
