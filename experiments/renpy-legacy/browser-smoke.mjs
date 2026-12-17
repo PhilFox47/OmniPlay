@@ -107,6 +107,54 @@ async function open(game, switchable = false, verifyStreaming = false) {
   assert.deepEqual(await execute(page, 'result = [renpy.file(name).read(8).encode("hex") for name in ("_theme_threeD/th_box.png", "_theme_threeD/thslider_full.png", "_roundrect/rrscrollbar_thumb.png", "_theme_austen/au_box.png")]'), Array(4).fill('89504e470d0a1a0a'))
   return page
 }
+async function verifyScreenLayout(game) {
+  const page = await browser.newPage({
+    viewport: { width: 844, height: 390 }, screen: { width: 844, height: 390 },
+    isMobile: true, hasTouch: true, deviceScaleFactor: 2,
+    userAgent: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36',
+  })
+  const menu = page.getByRole('button', { name: 'Menu', exact: true })
+  const control = page.getByRole('group', { name: 'Screen layout', exact: true })
+  const select = async (label) => {
+    const button = control.getByRole('button', { name: label, exact: true })
+    await button.click()
+    assert.equal(await button.getAttribute('aria-pressed'), 'true')
+  }
+  const launch = async (size, excluded) => {
+    await page.goto(base+'/play/'+game.id)
+    await menu.waitFor({ timeout: 90000 })
+    const frame = page.frames().find(f=>f.url().includes('/g/'+game.id+'/'))
+    assert.ok(frame)
+    const variants=await execute(frame,'result = list(config.variants)')
+    for(const v of [...size, 'touch', 'mobile', 'web']) assert.ok(variants.includes(v), JSON.stringify(variants))
+    for(const v of excluded) assert.ok(!variants.includes(v), JSON.stringify(variants))
+    return frame
+  }
+  try {
+    await page.goto(base+'/game/'+game.id)
+    const auto=control.getByRole('button',{name:'Auto',exact:true})
+    await auto.waitFor()
+    assert.equal(await auto.getAttribute('aria-pressed'),'true')
+    let frame=await launch(['small','phone'],['medium','tablet','large'])
+    assert.equal(await frame.evaluate(()=>window.__renplayRuntime.flush(10000)),true)
+    await page.goto(base+'/game/'+game.id)
+    await select('Tablet')
+    frame=await launch(['tablet','medium'],['small','phone','large'])
+    await menu.click()
+    await page.getByRole('button',{name:'Options',exact:true}).click()
+    assert.equal(await control.getByRole('button',{name:'Tablet',exact:true}).getAttribute('aria-pressed'),'true')
+    await select('Desktop')
+    assert.ok((await execute(frame,'result = list(config.variants)')).includes('medium'),'Layout changes only on boot')
+    assert.equal(await frame.evaluate(()=>window.__renplayRuntime.flush(10000)),true)
+    frame=await launch(['large'],['small','phone','medium','tablet'])
+    assert.equal(await frame.evaluate(()=>window.__renplayRuntime.flush(10000)),true)
+    await page.goto(base+'/game/'+game.id)
+    await select('Auto')
+    frame=await launch(['small','phone'],['medium','tablet','large'])
+    assert.equal(await frame.evaluate(()=>window.__renplayRuntime.flush(10000)),true)
+    console.log('Game Page and player screen layout, restart and Auto reset verified for '+game.engine)
+  } finally { await page.context().close() }
+}
 async function verifyProject(page, expected) {
   assert.deepEqual(await execute(page,'result = project_early'),expected)
   assert.equal(await page.evaluate(()=>window.__renplayRuntime.project.applied()),true)
@@ -360,6 +408,7 @@ async function verifyConversions() {
   await noSave.getByRole('button',{name:'Sync and exit',exact:true}).waitFor()
   assert.equal(await current.evaluate(()=>window.__renplayRuntime.flush(10000)),true,'Persistent checkpoint must be committed before closing the test session')
   await noSave.context().close()
+  await verifyScreenLayout(modern)
   const rebuilt=await waitConversion(await api('/api/games/'+classic.id+'/reinstall','POST',{}),classicTitle)
   assert.equal(rebuilt.id,classic.id)
   const reopened=await open(rebuilt,true)
@@ -496,6 +545,7 @@ try {
     await original.context().close()
     console.log('Separate installations have isolated native saves across browser contexts.')
   }
+  await verifyScreenLayout(seven)
   const six=await fixture(6)
   const old=await open(six)
   await old.context().close()

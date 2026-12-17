@@ -1519,7 +1519,7 @@
   // Called after renpy-pre.js (see renderIndex), so this preRun runs first:
   // Emscripten runs preRun callbacks in reverse order of registration.
   window.__renplayLate = function () {
-    Module.preRun.push(preRun)
+    Module.preRun.push(preRun, function () { renpyScreenLayout(cfg, typeof ENV === 'undefined' ? null : ENV, window) })
 
     // game.zip is only read by the unpacker; free its memory (often hundreds
     // of MB) once Ren'Py moves on to loading the script.

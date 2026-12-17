@@ -74,7 +74,8 @@ const LARGER = {
 // Cover the SDL loose-file name contract and preserve archive/callback semantics.
 // Cover shared singleton inheritance and recognized versus unrelated source on modern web builds.
 // Preserve coverage for predictive image caching, priority, deduplication, eviction, retry, and frame isolation.
-const TEST_LINES = 17107
+// Per-game and account-local screen variant isolation, including native touch preservation.
+const TEST_LINES = 17128
 const TEST_ROOM = 100
 
 const problems = []

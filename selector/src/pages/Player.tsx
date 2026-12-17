@@ -567,7 +567,7 @@ export default function Player() {
           projectFiles={ready && liveFiles.available ? <LiveProjectFiles request={liveFiles.request} sync={sync} /> : null}
           options={
             <OptionsView
-              renpy={!sandboxed}
+              renpy={!sandboxed} gameId={gameId} userId={userId}
               options={gameOptions}
               onChange={sendOptions}
               prefs={prefs}

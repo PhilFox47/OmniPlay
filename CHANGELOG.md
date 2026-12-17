@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Let each person choose Auto, Phone, Tablet or Desktop for a Ren’Py game on this browser. Apply the screen variant on the next launch, keep touch and platform detection intact, and leave the automatic choice as the default.
+
 - Make Ren’Py image streaming smarter. Predict upcoming images, prioritize current scenes, reuse downloaded originals within a bounded session cache, and retry temporary failures. Keep progressive placeholders as a non-blocking fallback on both browser runtime generations.
 
 - Start installed Artemis games directly after mounting their resources. Keep retry controls for failures and move the runtime source and license download into the player menu.

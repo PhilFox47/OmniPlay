@@ -6,7 +6,9 @@ import OfflineCard from '../components/OfflineCard'
 import { Seg, Stars } from '../lantern/controls'
 import { errorText, useToast } from '../lantern/ui'
 import { api } from '../lib/api'
-import { useStaticDemo } from '../lib/auth'
+import { useAuth, useStaticDemo } from '../lib/auth'
+import { isRenpy } from '@shared/family'
+import RenpyScreenLayout from '../components/RenpyScreenLayout'
 import type { Game, HistoryPage } from '@shared/api'
 import { ago, capitalize, playedTime, timeZone, duration } from '../lib/format'
 
@@ -20,6 +22,7 @@ const STATUS_OPTIONS = [
 /** Play: your progress, your status and rating, updates, and the last sessions of this game. */
 export function PlayPane({ game, onSaves }: { game: Game; onSaves?: () => void }) {
   const staticDemo = useStaticDemo()
+  const userId = useAuth().data?.user.id
   const qc = useQueryClient()
   const toast = useToast()
   const history = useQuery({ queryKey: ['history', game.id], queryFn: () => api<HistoryPage>(`/api/history?game=${encodeURIComponent(game.id)}&days=30&tz=${encodeURIComponent(timeZone())}`) })
@@ -80,6 +83,12 @@ export function PlayPane({ game, onSaves }: { game: Game; onSaves?: () => void }
       <div className="stack">
         <UpdateCard game={game} />
         {!staticDemo && <OfflineCard game={game} />}
+        {!staticDemo && userId !== undefined && game.status === 'installed' && isRenpy(game) && (
+          <section className="panel stack">
+            <h2 className="h3">Screen layout</h2>
+            <RenpyScreenLayout key={`${userId}:${game.id}`} gameId={game.id} userId={userId} />
+          </section>
+        )}
         <section className="panel">
           <div className="row between" style={{ marginBottom: 10 }}>
             <h2 className="h3">History</h2>

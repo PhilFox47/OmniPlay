@@ -4,6 +4,7 @@ import { Seg, SourceLabel } from '../../lantern/controls'
 import { useStaticDemo } from '../../lib/auth'
 import type { DisplayPrefs } from '../../lib/display'
 import { SwitchRow } from './PlayerMenu'
+import RenpyScreenLayout from '../../components/RenpyScreenLayout'
 
 /** A Ren'Py game's options for this person, as the game reports them. */
 export interface GameOptionsState {
@@ -20,6 +21,8 @@ export interface GameOptionsState {
  */
 export default function OptionsView({
   renpy,
+  gameId,
+  userId,
   options,
   onChange,
   prefs,
@@ -29,6 +32,8 @@ export default function OptionsView({
   onDownloadLog,
 }: {
   renpy: boolean
+  gameId: string
+  userId: number
   options: GameOptionsState | null
   onChange: (change: Record<string, unknown>) => void
   prefs: DisplayPrefs
@@ -52,6 +57,12 @@ export default function OptionsView({
         <span>Picture</span>
         <Seg label="Picture" value={prefs.fit} onChange={(fit) => setPrefs({ ...prefs, fit })} options={[{ value: 'fit', label: 'Fit' }, { value: 'fill', label: 'Fill' }]} />
       </div>
+      {renpy && !staticDemo && (
+        <div className="pm-field">
+          <span>Screen layout</span>
+          <RenpyScreenLayout key={`${userId}:${gameId}`} gameId={gameId} userId={userId} />
+        </div>
+      )}
       {hasCutout && <SwitchRow icon={<Camera />} label="Keep clear of the camera" checked={prefs.avoidNotch} onChange={(avoidNotch) => setPrefs({ ...prefs, avoidNotch })} />}
       {renpy && options && (
         <>
