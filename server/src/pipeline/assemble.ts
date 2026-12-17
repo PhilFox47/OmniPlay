@@ -85,21 +85,24 @@ export async function assemble(o: AssembleOptions): Promise<AssembleResult> {
   const zipPath = join(o.dir, 'game.zip')
   const written = pipeline(zip.outputStream, createWriteStream(zipPath))
 
-  // 1. Ren'Py's Python package (renpy/**, main.py), shared by all games of an engine.
-  const engineNames = await copyZipEntries(o.renpyZip, zip)
-  for (const [name, data] of o.rootFiles ?? []) {
-    if ((!/^characters\/[a-zA-Z0-9_-]+\.chr$/.test(name) && !(o.rootPolicy && name !== 'game/firstrun' && projectPathAllowed(name, o.rootPolicy))) || engineNames.has(name)) throw new Error('Invalid personal project resource path')
-    zip.addBuffer(data, name)
-  }
-
-  // 2. Folders of streamed files. The engine writes downloads into them and
-  //    does not create missing ones, so they must exist after unpacking.
+  // 1. Emit directories before any asynchronous ZIP entry. yazl drains
+  // queued directories recursively when a stream finishes, which overflows
+  // the Node stack for large folder trees. With an idle writer each directory
+  // finishes before we add the next. Ren'Py needs these for later downloads.
   const dirs = new Set<string>()
   for (const [rel] of remote) {
     const parts = rel.split('/')
     for (let i = 1; i < parts.length; i++) dirs.add(parts.slice(0, i).join('/'))
   }
+  o.ctx.log(`Packing game.zip with ${dirs.size} streaming folders and ${remote.length} streamed files`)
   for (const d of [...dirs].sort()) zip.addEmptyDirectory(`game/${d}/`)
+
+  // 2. Ren'Py's Python package (renpy/**, main.py), shared by all games of an engine.
+  const engineNames = await copyZipEntries(o.renpyZip, zip)
+  for (const [name, data] of o.rootFiles ?? []) {
+    if ((!/^characters\/[a-zA-Z0-9_-]+\.chr$/.test(name) && !(o.rootPolicy && name !== 'game/firstrun' && projectPathAllowed(name, o.rootPolicy))) || engineNames.has(name)) throw new Error('Invalid personal project resource path')
+    zip.addBuffer(data, name)
+  }
 
   // 3. Game files that do not stream, read lazily from the pack.
   let zipped = 0

@@ -113,6 +113,25 @@ describe('assemble', () => {
     expect((await reader.read('images/bg copy.png'))?.equals(png)).toBe(true)
   })
 
+  it('packs thousands of streaming folders without overflowing the ZIP writer stack', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'asm-folders-'))
+    try {
+      const assets = new Map<string, [number, number]>()
+      for (let i = 0; i < 8000; i++) assets.set(`voices/${i}/line.ogg`, [i, 1])
+      const result = await assemble({
+        dir, renpyZip: await engineZip(dir), assets, rules: parseRules('+ voice game/**'),
+        zipPack: { path: join(dir, 'zip.pack'), index: new Map() }, placeholders: new Map(), ctx,
+      })
+      expect(result.streamed.files).toBe(8000)
+      execFileSync('python3', ['-I', '-c', [
+        'import sys, zipfile',
+        'with zipfile.ZipFile(sys.argv[1]) as z:',
+        '    assert all(z.getinfo("game/voices/%d/" % i).is_dir() for i in range(8000))',
+        '    assert z.read("main.py") and z.testzip() is None',
+      ].join('\n'), join(dir, 'game.zip')])
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+
   it.each([true, false])('adapts only the recognized desktop singleton source and drops its stale bytecode (recognized: %s)', async recognized => {
     const dir = mkdtempSync(join(tmpdir(), 'asm-singleton-'))
     try {

@@ -81,7 +81,8 @@ const LARGER = {
 // Protect mobile download priority and byte limits on chunked image responses.
 // Check long prediction windows, branch changes and foreground priority under load.
 // Check Android profile selection and idle image variants without delaying visible files.
-const TEST_LINES = 17382
+// Guard against stack overflow when packing thousands of streaming folders.
+const TEST_LINES = 17401
 const TEST_ROOM = 100
 
 const problems = []

@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Fix a server crash when installing Ren’Py games with thousands of asset folders.
+
 - On Android, preload more Ren’Py images when the browser reports limited hardware details. Related expressions can load while you read. Download the game log to check how often the image cache helped.
 
 - Preload more Ren’Py images while you read. OmniPlay adjusts downloads to your connection and prioritizes the new scene after a choice.

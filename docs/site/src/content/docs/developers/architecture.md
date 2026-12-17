@@ -102,7 +102,9 @@ to `games.engine_description`:
    the engine needs at start goes into `game.zip`. A developer's `progressive_download.txt` wins.
 7. **Write the build**: streamed files are appended to `assets.pack` (with an `assets.json`
    index). `game.zip` (`assemble.ts`) holds the engine's Python package, the game's scripts and
-   small files, the placeholders and the streaming list. The finished folder appears atomically.
+   small files, the placeholders and the streaming list. The writer emits streaming folders
+   before starting any file streams. This prevents the ZIP library from recursively draining
+   thousands of queued folders on the Node stack. The finished folder appears atomically.
    Script sources (`.rpy`) whose compiled `.rpyc` is there too go into the pack instead of
    `game.zip` (`setSourcesAside`), so Ren'Py loads the developer's compiled scripts: a `.rpyc`
    from another Ren'Py version looks stale to Ren'Py 8.5, which would compile the source again
