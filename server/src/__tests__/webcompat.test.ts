@@ -160,3 +160,30 @@ it('adapts the legacy DDLC mask constructor without replacing the engine Render 
   ].join('\n')
   expect(() => execFileSync('python3', ['-I', '-c', probe])).not.toThrow()
 })
+
+it('saves legacy screenshot pixels while respecting existing Surface serializers', () => {
+  const script = readFileSync(new URL('../../../runtime/renplay-legacy-surface.rpy', import.meta.url), 'utf8')
+  const body = script.split('init python hide:\n')[1]!
+  const probe = [
+    'import copyreg, pickle, sys, textwrap, types',
+    'class Surface: pass',
+    'class RenderSurface(Surface): pass',
+    'def encode(surface, stream, compression): stream.write(b"PNG")',
+    'def decode(stream, filename): return stream.read(), filename',
+    'pygame = types.ModuleType("pygame_sdl2")',
+    'pygame.Surface = Surface',
+    'sys.modules.update(pygame_sdl2=pygame, copy_reg=copyreg)',
+    'display = types.SimpleNamespace(pgrender=types.SimpleNamespace(Surface=RenderSurface, load_image=decode), module=types.SimpleNamespace(save_png=encode))',
+    'renpy = types.SimpleNamespace(game=types.SimpleNamespace(post_init=[]), display=display)',
+    'scope = {"renpy": renpy}',
+    'exec(textwrap.dedent(' + JSON.stringify(body) + '), scope)',
+    'scope["install_surface_saving"]()',
+    'for surface in (Surface(), RenderSurface()):',
+    '    assert pickle.loads(pickle.dumps(surface, protocol=2)) == (b"PNG", "capture.png")',
+    'preserve = lambda surface: (int, (42,))',
+    'copyreg.pickle(Surface, preserve)',
+    'scope["install_surface_saving"]()',
+    'assert copyreg.dispatch_table[Surface] is preserve',
+  ].join('\n')
+  expect(() => execFileSync('python3', ['-I', '-c', probe])).not.toThrow()
+})

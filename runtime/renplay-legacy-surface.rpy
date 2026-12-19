@@ -9,6 +9,8 @@ init python hide:
                 or code.co_filename.replace(chr(92), "/").rsplit("/", 1)[-1] not in ("effects.rpy", "effects.rpyc")):
             return
 
+        install_surface_saving()
+
         def screenshot_srf():
             try:
                 return original()
@@ -19,6 +21,30 @@ init python hide:
 
         renpy.store.screenshot_srf = screenshot_srf
         print("[OmniPlay] Legacy surface capture API available.")
+
+    def install_surface_saving():
+        # DDLC keeps a captured frame in its rollback state for later effects.
+        # Use the same PNG encoder as Ren'Py's save thumbnails. The save
+        # reconstructs the surface with engine and standard-library functions.
+        import copy_reg
+        from io import BytesIO
+        import pygame_sdl2 as pygame
+
+        class PngStream(object):
+            def __init__(self, data):
+                self.data = data
+
+            def __reduce__(self):
+                return BytesIO, (self.data,)
+
+        def reduce_surface(surface):
+            png = BytesIO()
+            renpy.display.module.save_png(surface, png, 1)
+            return renpy.display.pgrender.load_image, (PngStream(png.getvalue()), "capture.png")
+
+        for surface_type in (pygame.Surface, renpy.display.pgrender.Surface):
+            if surface_type not in copy_reg.dispatch_table:
+                copy_reg.pickle(surface_type, reduce_surface)
 
     renpy.game.post_init.append(install_surface_capture)
 

@@ -86,7 +86,8 @@ const LARGER = {
 // Check that the WebGL blur keeps its radius and leaves other shaders alone.
 // Check that legacy web builds receive the current surface adapter without caching it.
 // Check that DDLC’s legacy mask keeps a native Render and leaves other effects alone.
-const TEST_LINES = 17473
+// Check legacy save pixel serialization and preserve existing Surface reducers.
+const TEST_LINES = 17504
 const TEST_ROOM = 100
 
 const problems = []

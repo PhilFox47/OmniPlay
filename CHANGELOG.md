@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Fix DDLC saves that include an Act 2 screenshot effect in the browser.
+
 - Fix a legacy DDLC animated mask crash in the browser.
 
 - Fix the legacy DDLC screen effect crash in existing web builds.
