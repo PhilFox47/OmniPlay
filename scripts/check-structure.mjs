@@ -16,7 +16,7 @@ const SHARED = join(SERVER, 'shared')
 const MAX_LINES = 600
 const LARGER = {
   'selector/src/index.css': 2256,
-  'runtime/renplay-runtime.js': 1563, // Project checkpoint integration uses the existing boot, save queue and flush hooks.
+  'runtime/renplay-runtime.js': 1571, // Includes project checkpoints and injection of the legacy surface adapter.
   'server/src/art/store.ts': 839,
 }
 
@@ -84,7 +84,8 @@ const LARGER = {
 // Guard against stack overflow when packing thousands of streaming folders.
 // Check that Ren’Py can import a bytecode-only game package and its children.
 // Check that the WebGL blur keeps its radius and leaves other shaders alone.
-const TEST_LINES = 17442
+// Check that legacy web builds receive the current surface adapter without caching it.
+const TEST_LINES = 17447
 const TEST_ROOM = 100
 
 const problems = []

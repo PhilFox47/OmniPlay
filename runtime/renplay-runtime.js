@@ -1481,7 +1481,15 @@
     }
     var origPrint = Module.print
     Module.print = function (s) {
-      if (legacyCache && typeof s === 'string') legacyCache.printed(s)
+      if (legacyCache && typeof s === 'string') {
+        if (s.indexOf('Extracted in ') === 0) {
+          try {
+            var surfacePath = '/game/00_omniplay_surface_capture.rpy'
+            if (!FS.analyzePath(surfacePath).exists) FS.writeFile(surfacePath, new TextEncoder().encode(renpyLegacySurface))
+          } catch (e) { console.warn('[renplay] could not install legacy surface capture', e) }
+        }
+        legacyCache.printed(s)
+      }
       if (!cfg.legacy && typeof s === 'string' && s.indexOf('Loading script') === 0) {
         // Synchronous: Ren'Py reads the scripts only after this returns.
         try {

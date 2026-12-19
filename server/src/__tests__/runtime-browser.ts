@@ -177,6 +177,7 @@ function memoryFs() {
   }
   const api: any = {
     mount: () => null,
+    analyzePath: (path: string) => ({ exists: directories.has(path) || files.has(path) }),
     syncfs: (_populate: boolean, callback: () => void) => callback(),
     mkdir: (path: string) => {
       if (directories.has(path) || files.has(path)) throw new Error('File exists')

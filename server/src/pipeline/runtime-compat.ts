@@ -263,33 +263,6 @@ ${LEGACY_LOCAL_FILE_COMPAT}
 
             style_module.restore = restore_named_styles
 
-            # DDLC's legacy surface effects call the renderer's old two-argument
-            # screenshot API. GL2Draw is a Cython type, so adapt the shared
-            # screenshot helper after init instead of replacing the renderer.
-            # Draw the previous render tree to capture real pixels even when
-            # the browser has discarded the presented framebuffer.
-            def install_surface_capture():
-                original = getattr(renpy.store, "screenshot_srf", None)
-                code = getattr(original, "__code__", None)
-                if (code is None or code.co_argcount != 0
-                        or "screenshot" not in code.co_names
-                        or "draw" not in code.co_names
-                        or code.co_filename.replace(chr(92), "/").rsplit("/", 1)[-1] not in ("effects.rpy", "effects.rpyc")):
-                    return
-
-                def screenshot_srf():
-                    try:
-                        return original()
-                    except TypeError as error:
-                        if "screenshot() takes exactly 1 positional argument (2 given)" not in str(error):
-                            raise
-                        return renpy.display.draw.screenshot(renpy.game.interface.surftree)
-
-                renpy.store.screenshot_srf = screenshot_srf
-                print("[OmniPlay] Legacy surface capture API available.")
-
-            renpy.game.post_init.append(install_surface_capture)
-
             # MAS's mas_utils uses ctypes only to hold unsigned-byte bitfields
             # and nested structures in its integer/float packing helpers.
             # Do not advertise a global ctypes module or emulate native memory.

@@ -207,6 +207,7 @@ function legacyCompiled(cfg, startup, mark, mkdirp, fetchFile) {
   function allowed(path) {
     if (typeof path !== 'string') return false
     if (paths.indexOf(path) >= 0) return true
+    if (path === '/game/00_omniplay_surface_capture.rpyc') return false
     if (!/^\/game\/.+\.rpyc$/i.test(path) || /\\|\0|\/(?:\.{0,2})\//.test(path)) return false
     // Never replace a distributed compiled-only script.
     try { return FS.isFile(FS.stat(path.slice(0, -1)).mode) } catch (e) { return false }

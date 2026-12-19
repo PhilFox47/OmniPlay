@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Fix the legacy DDLC screen effect crash in existing web builds.
+
 - Fix a WebGL shader crash when starting a new game in Summertime Saga.
 
 - Fix startup for Ren’Py 8 games that ship Python packages as bytecode only.

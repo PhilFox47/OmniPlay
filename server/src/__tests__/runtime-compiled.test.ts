@@ -45,6 +45,9 @@ it('restores Python 2 caches after extraction only for the same account and lega
     return page
   }
   const first = await launch()
+  const adapter = '/game/00_omniplay_surface_capture'
+  expect(new TextDecoder().decode(first.window.FS.readFile(adapter + '.rpy'))).toContain('post_init.append(install_surface_capture)')
+  first.window.FS.writeFile(adapter + '.rpyc', new Uint8Array([99]))
   const files = ['cache/bytecode-27.rpyb', 'cache/pyanalysis.rpyb', 'cache/screens.rpyb', 'chapter.rpyc']
   files.forEach((name, i) => first.window.FS.writeFile('/game/' + name, new Uint8Array([i])))
   first.window.FS.writeFile('/game/other.rpyc', new Uint8Array([9]))
@@ -53,6 +56,7 @@ it('restores Python 2 caches after extraction only for the same account and lega
   await vi.waitFor(() => expect(first.window.console.log).toHaveBeenCalledWith('[renplay] stored legacy compiled files', 4))
   const second = await launch()
   expect(second.runtime.startup.compiledSource).toBe('local')
+  expect(() => second.window.FS.stat(adapter + '.rpyc')).toThrow()
   files.forEach((name, i) => expect(Array.from(second.window.FS.readFile('/game/' + name))).toEqual([i]))
   expect((await launch(2)).runtime.startup.compiledFiles).toBe(0)
   expect((await launch(1, 'b2')).runtime.startup.compiledFiles).toBe(0)

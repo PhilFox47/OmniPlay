@@ -36,7 +36,8 @@ export function readRuntimes(): Runtimes {
   const renpy = wrap(
     read('renplay-compiled.js') + '\n' + read('renplay-legacy-errors.js') + '\n' + read('renplay-project-files.js') + '\n' +
     read('renplay-frame-pacing.js') + '\n' + read('renplay-screen-layout.js') + '\n' + read('renplay-asset-streaming.js') + '\nvar renpyAssetPrediction = ' +
-    JSON.stringify(prediction) + '\n' + read('renplay-runtime.js'),
+    JSON.stringify(prediction) + '\nvar renpyLegacySurface = ' +
+    JSON.stringify(read('renplay-legacy-surface.rpy')) + '\n' + read('renplay-runtime.js'),
   )
   // Inside a script tag: a closing tag in the text would end it.
   const html = `${read('vendor/fake-indexeddb.js')}\n;\n${wrap(read('renplay-html.js'))}`.replace(/<\/script/gi, '<\\/script')
