@@ -85,7 +85,8 @@ const LARGER = {
 // Check that Ren’Py can import a bytecode-only game package and its children.
 // Check that the WebGL blur keeps its radius and leaves other shaders alone.
 // Check that legacy web builds receive the current surface adapter without caching it.
-const TEST_LINES = 17447
+// Check that DDLC’s legacy mask keeps a native Render and leaves other effects alone.
+const TEST_LINES = 17473
 const TEST_ROOM = 100
 
 const problems = []

@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Fix a legacy DDLC animated mask crash in the browser.
+
 - Fix the legacy DDLC screen effect crash in existing web builds.
 
 - Fix a WebGL shader crash when starting a new game in Summertime Saga.

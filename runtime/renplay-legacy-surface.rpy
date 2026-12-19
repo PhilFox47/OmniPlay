@@ -21,3 +21,41 @@ init python hide:
         print("[OmniPlay] Legacy surface capture API available.")
 
     renpy.game.post_init.append(install_surface_capture)
+
+    def install_animated_mask():
+        effect = getattr(renpy.store, "AnimatedMask", None)
+        method = getattr(effect, "render", None)
+        original = getattr(method, "__func__", method)
+        code = getattr(original, "__code__", None)
+        if (code is None or "Render" not in code.co_names or "IMAGEDISSOLVE" not in code.co_names
+                or code.co_filename.replace(chr(92), "/").rsplit("/", 1)[-1] not in ("effects.rpy", "effects.rpyc")):
+            return
+
+        from types import FunctionType
+
+        class EffectRenpyAPI(object):
+            def __getattr__(self, name):
+                return getattr(renpy, name)
+
+            def Render(self, *args, **kwargs):
+                # The effect's image dissolve still controls alpha.
+                if kwargs.get("opaque") is False:
+                    del kwargs["opaque"]
+                return renpy.Render(*args, **kwargs)
+
+        effect_api = EffectRenpyAPI()
+        original_globals = original.__globals__
+        global_names = set(code.co_names) | {"__builtins__"}
+
+        def render(self, width, height, st, at):
+            # Keep current store values, with the constructor adapter visible
+            # only inside this specific render method.
+            namespace = {name: original_globals[name] for name in global_names if name in original_globals}
+            namespace["renpy"] = effect_api
+            adapted = FunctionType(code, namespace, original.__name__, original.__defaults__, original.__closure__)
+            return adapted(self, width, height, st, at)
+
+        effect.render = render
+        print("[OmniPlay] Legacy animated mask render API available.")
+
+    renpy.game.post_init.append(install_animated_mask)

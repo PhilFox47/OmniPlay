@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -133,4 +133,30 @@ it('preserves the sample radius of the WebGL blur and leaves unrelated shaders a
     'assert ShaderPart("saga.blur", fragment_300=literal).parts["fragment_300"] == literal',
   ].join('\n')
   expect(() => execFileSync('python3', ['-I', '-c', script])).not.toThrow()
+})
+
+it('adapts the legacy DDLC mask constructor without replacing the engine Render type', () => {
+  const script = readFileSync(new URL('../../../runtime/renplay-legacy-surface.rpy', import.meta.url), 'utf8')
+  const body = script.split('init python hide:\n')[1]!
+  const probe = [
+    'import textwrap, types',
+    'class Render:',
+    '    def __init__(self, width, height): self.size = (width, height)',
+    'store = types.SimpleNamespace()',
+    'renpy = types.SimpleNamespace(store=store, game=types.SimpleNamespace(post_init=[]), Render=Render, IMAGEDISSOLVE=2)',
+    'effect = "class AnimatedMask:\\n    def render(self, width, height, st, at):\\n        result = renpy.Render(width, height, opaque=False)\\n        result.operation = renpy.IMAGEDISSOLVE\\n        return result"',
+    'for filename in ("other.rpy", "effects.rpyc"):',
+    '    scope = {"renpy": renpy}',
+    '    exec(compile(effect, filename, "exec"), scope)',
+    '    store.AnimatedMask = scope["AnimatedMask"]',
+    '    original = store.AnimatedMask.render',
+    '    renpy.game.post_init[:] = []',
+    '    exec(textwrap.dedent(' + JSON.stringify(body) + '), {"renpy": renpy})',
+    '    for hook in renpy.game.post_init: hook()',
+    '    if filename == "other.rpy": assert store.AnimatedMask.render is original',
+    '    else:',
+    '        result = store.AnimatedMask().render(64, 32, 0, 0)',
+    '        assert type(result) is renpy.Render is Render and result.size == (64, 32) and result.operation == 2',
+  ].join('\n')
+  expect(() => execFileSync('python3', ['-I', '-c', probe])).not.toThrow()
 })
