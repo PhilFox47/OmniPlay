@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { WEB_COMPAT } from '../pipeline/webcompat.js'
-import { LEGACY_LOCAL_FILE_COMPAT, WEB_BLUR_COMPAT, WEB_BYTECODE_IMPORT } from '../pipeline/runtime-compat.js'
+import { LEGACY_LOCAL_FILE_COMPAT, WEB_BLUR_COMPAT, WEB_BYTECODE_IMPORT, WEB_PYTHON_SYNTAX_COMPAT } from '../pipeline/runtime-compat.js'
 
 // Runs Renplay's `python early` block the way the engine does, with a Python in which
 // `sys.platform` is emscripten and a urllib3 shaped like the one Ren'Py 8.5 bundles.
@@ -186,4 +186,22 @@ it('saves legacy screenshot pixels while respecting existing Surface serializers
     'assert copyreg.dispatch_table[Surface] is preserve',
   ].join('\n')
   expect(() => execFileSync('python3', ['-I', '-c', probe])).not.toThrow()
+})
+
+it('compiles early Python game code with legacy leading-zero literals at the reported line', () => {
+  const script = [
+    'import textwrap, types',
+    'def native(source, mode, filename, lineno):',
+    '    try: return compile(source, filename, mode)',
+    '    except SyntaxError as error:',
+    '        error.lineno += lineno - 1',
+    '        raise',
+    'renpy = types.SimpleNamespace(python=types.SimpleNamespace(py_compile=native))',
+    'exec(textwrap.dedent(' + JSON.stringify(WEB_PYTHON_SYNTAX_COMPAT) + '), {"renpy": renpy})',
+    'source = "pick = 01\\nif pick == 01:\\n    result = (010, 08, \'01\')"',
+    'scope = {}',
+    'exec(renpy.python.py_compile(source, "exec", filename="game/functions.rpy", lineno=739), scope)',
+    'assert scope["result"] == (8, 8, "01")',
+  ].join('\n')
+  expect(() => execFileSync('python3', ['-I', '-c', script])).not.toThrow()
 })

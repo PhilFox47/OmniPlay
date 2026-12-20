@@ -87,7 +87,8 @@ const LARGER = {
 // Check that legacy web builds receive the current surface adapter without caching it.
 // Check that DDLC’s legacy mask keeps a native Render and leaves other effects alone.
 // Check legacy save pixel serialization and preserve existing Surface reducers.
-const TEST_LINES = 17504
+// Check that early Python compilation preserves legacy numeric literal values.
+const TEST_LINES = 17520
 const TEST_ROOM = 100
 
 const problems = []

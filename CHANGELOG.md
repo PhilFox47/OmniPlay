@@ -7,6 +7,8 @@ release notes say what).
 
 ## [Unreleased]
 
+- Fix startup for older games with leading-zero Python literals in scripts loaded before the web adapter.
+
 - Fix DDLC saves that include an Act 2 screenshot effect in the browser.
 
 - Fix a legacy DDLC animated mask crash in the browser.

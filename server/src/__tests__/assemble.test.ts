@@ -87,6 +87,8 @@ describe('assemble', () => {
     expect(compat).toMatch(/^python early:$/m)
     const early = (await readAll(await src.entries.find(e => e.path === 'game/00_omniplay_compat.rpy')!.open())).toString()
     expect(early).toMatch(/^python early:$/m)
+    expect(early).toContain('renpy.python.py_compile = py_compile')
+    expect(compat).not.toContain('renpy.python.py_compile = py_compile')
     const list = (await readAll(await src.entries.find((e) => e.path === 'game/renpyweb_remote_files.txt')!.open())).toString()
     expect(list).toBe('audio/theme.ogg\nmusic -\nimages/bg copy.png\nimage 1280,720\nimages/bg.png\nimage 1280,720\nmovies/intro.webm\nvideo -\n')
     expect((await readAll(await src.entries.find((e) => e.path === 'game/gui/button.png')!.open())).equals(png)).toBe(true)

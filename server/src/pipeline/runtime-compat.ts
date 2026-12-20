@@ -108,6 +108,66 @@ export const WEB_BLUR_COMPAT = `        # WebGL 1 requires constant loop limits.
 
         shaders.ShaderPart.__init__ = shader_compat`
 
+// Install before the engine compiles ordinary game scripts.
+export const WEB_PYTHON_SYNTAX_COMPAT = `            import re
+
+            # Ren'Py retries such code with renpy.compat.fixes, which tokenizes it; Python 3.12's
+            # tokenizer refuses 0-prefixed numbers, so that retry fails. This one fixes what the
+            # error points at and tries again.
+            compile_py = renpy.python.py_compile
+            statement = re.compile(r"^([ \\t]*)print\\b(?![ \\t]*[(=.])[ \\t]*(.*?)[ \\t]*$", re.M)
+            number = re.compile(r"(?<![\\w.])0+([0-9]+)(?![\\w.])")
+
+            def call(m):
+                body = m.group(2)
+                if body.endswith(","):
+                    return '%sprint(%s, end=" ")' % (m.group(1), body[:-1])
+                return "%sprint(%s)" % (m.group(1), body)
+
+            def fix(source, e, first):
+                msg = str(e.msg)
+                if "print" in msg:
+                    return statement.sub(call, source)
+                if "leading zeros" in msg and e.lineno is not None and e.offset:
+                    lines = source.split("\\n")
+                    i = e.lineno - first
+                    if 0 <= i < len(lines):
+                        line = lines[i]
+                        near = [n for n in number.finditer(line) if abs(n.start() - (e.offset - 1)) <= 2]
+                        m = near[0] if near else None
+                        if m:
+                            digits = m.group(1)
+                            # 010 was octal in Python 2.
+                            literal = "0o" + digits if re.match(r"^[0-7]+$", digits) else digits.lstrip("0") or "0"
+                            lines[i] = line[: m.start()] + literal + line[m.end() :]
+                            return "\\n".join(lines)
+                return None
+
+            def py_compile(source, mode, *args, **kwargs):
+                try:
+                    return compile_py(source, mode, *args, **kwargs)
+                except SyntaxError as e:
+                    if not isinstance(source, str):
+                        raise
+                    error = e
+                first = getattr(source, "linenumber", None) or kwargs.get("lineno") or (args[1] if len(args) > 1 else 1)
+                fixed = source
+                for _ in range(50):
+                    attempt = fix(str(fixed), error, first)
+                    if attempt is None or attempt == str(fixed):
+                        raise error
+                    try:
+                        fixed = type(source)(attempt, source.filename, source.linenumber)
+                    except Exception:
+                        fixed = attempt
+                    try:
+                        return compile_py(fixed, mode, *args, **kwargs)
+                    except SyntaxError as e:
+                        error = e
+                raise error
+
+            renpy.python.py_compile = py_compile`
+
 export const RUNTIME_COMPAT = `# OmniPlay compatibility for older Ren'Py APIs and browser-only capabilities.
 python early:
     def _omniplay_compat():
@@ -119,6 +179,7 @@ ${WEB_BLUR_COMPAT}
 
         if sys.version_info[0] == 3:
 ${WEB_BYTECODE_IMPORT}
+${WEB_PYTHON_SYNTAX_COMPAT}
 
         if sys.version_info[0] == 2:
             import renpy.display.accelerator as accelerator
